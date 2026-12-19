@@ -175,6 +175,144 @@ public extension DeferredTaskTEither {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension DeferredTaskTEither {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: DeferredTask<A>) -> DeferredTaskTEither<L, A> {
+        DeferredTaskTEither<L, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> DeferredTaskTEither<L, A> {
+        DeferredTaskTEither<L, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadError
+
+public extension DeferredTaskTEither {
+    /// The stack failed with `error`.
+    /// throwError :: e -> m a
+    /// - Parameter error: The failure.
+    /// - Returns: The failed stack.
+    static func throwError(_ error: L) -> DeferredTaskTEither<L, A> {
+        DeferredTaskTEither<L, A>(O.pure(.left(error)))
+    }
+
+    /// Recovers from a failure with another stack; values pass through.
+    /// catchError :: m a -> (e -> m a) -> m a
+    /// - Parameter handler: Builds the stack to run from the failure.
+    /// - Returns: The recovered stack.
+    func catchError(_ handler: @escaping @Sendable (L) -> DeferredTaskTEither<L, A>) -> DeferredTaskTEither<L, A> {
+        DeferredTaskTEither<L, A>(rawValue.flatMap { inner in
+            switch inner {
+            case let .left(error):
+                handler(error).rawValue
+
+            case .right:
+                O.pure(inner)
+            }
+        })
+    }
+}
+
+// MARK: - Alternative
+
+public extension DeferredTaskTEither {
+    /// Choice. Runs `lhs`; where its Either value failed, runs `rhs` and combines with
+    /// `Either.alt`.
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: DeferredTaskTEither<L, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> DeferredTaskTEither<L, A>
+    ) -> DeferredTaskTEither<L, A> {
+        DeferredTaskTEither<L, A>(lhs.rawValue.flatMap { left in
+            switch left {
+            case .right:
+                O.pure(left)
+
+            default:
+                rhs().rawValue.map { right in I.alt(left, right) }
+            }
+        })
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension DeferredTaskTEither {
+    /// Maps both sides of the inner Either at once, in the same argument order as `Either.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<L2: Sendable, B: Sendable>(
+        _ leftFn: @escaping @Sendable (L) -> L2,
+        _ rightFn: @escaping @Sendable (A) -> B
+    ) -> DeferredTaskTEither<L2, B> {
+        DeferredTaskTEither<L2, B>(rawValue.map { $0.bimap(leftFn, rightFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension DeferredTaskTEither {
+    /// Pairs the values of two stacks (applicative, left to right).
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: DeferredTaskTEither<L, B>) -> DeferredTaskTEither<L, (A, B)> {
+        DeferredTaskTEither<L, (A, B)>.liftA2 { ($0, $1) }(self, other)
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: DeferredTaskTEither<L, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> DeferredTaskTEither<L, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension DeferredTaskTEither {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.deferredTaskT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> DeferredTask<I2> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension DeferredTaskTEither {
+    /// Transforms the left side of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapLeft<L2: Sendable>(_ fn: @escaping @Sendable (L) -> L2) -> DeferredTaskTEither<L2, A> {
+        DeferredTaskTEither<L2, A>(rawValue.map { $0.mapLeft(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension DeferredTask where Success: EitherLike, Success.Left: Sendable, Success.Right: Sendable {

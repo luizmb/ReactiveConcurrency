@@ -125,6 +125,155 @@ public extension StatefulTDeferredTask where S: Sendable {
     }
 }
 
+// MARK: - Running
+
+public extension StatefulTDeferredTask where S: Sendable {
+    /// Wraps a state transition that produces the inner layer.
+    /// - Parameter fn: Computes the inner layer, updating the state in place.
+    init(_ fn: @escaping @Sendable (inout S) -> I) {
+        self.init(Stateful(fn))
+    }
+
+    /// Runs the stack from an initial state.
+    /// runStateT :: StateT s m a -> s -> m (a, s)
+    /// - Parameter initial: The initial state.
+    /// - Returns: The inner layer and the final state.
+    func run(_ initial: S) -> (value: I, state: S) {
+        rawValue.run(initial)
+    }
+
+    /// Runs the stack from an initial state, keeping the inner layer.
+    /// evalStateT :: StateT s m a -> s -> m a
+    /// - Parameter initial: The initial state.
+    /// - Returns: The inner layer.
+    func eval(_ initial: S) -> I {
+        run(initial).value
+    }
+
+    /// Runs the stack from an initial state, keeping the final state.
+    /// execStateT :: StateT s m a -> s -> m s
+    /// - Parameter initial: The initial state.
+    /// - Returns: The final state.
+    func exec(_ initial: S) -> S {
+        run(initial).state
+    }
+}
+
+// MARK: - Lifting one layer
+
+public extension StatefulTDeferredTask where S: Sendable {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: Stateful<S, A>) -> StatefulTDeferredTask<S, A> {
+        StatefulTDeferredTask<S, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> StatefulTDeferredTask<S, A> {
+        StatefulTDeferredTask<S, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadState
+
+public extension StatefulTDeferredTask where S: Sendable {
+    /// Reads a value from the state.
+    /// gets :: (s -> a) -> m a
+    /// - Parameter fn: Projects the value from the state.
+    /// - Returns: The stack holding the projected value, leaving the state alone.
+    static func gets(_ fn: @escaping @Sendable (S) -> A) -> StatefulTDeferredTask<S, A> {
+        StatefulTDeferredTask<S, A> { state in I.pure(fn(state)) }
+    }
+
+    /// Reads the state and replaces it in one step.
+    /// state :: (s -> (a, s)) -> m a
+    /// - Parameter fn: Computes the value and the next state from the current state.
+    /// - Returns: The stack holding the value, with the state replaced.
+    static func state(_ fn: @escaping @Sendable (S) -> (A, S)) -> StatefulTDeferredTask<S, A> {
+        StatefulTDeferredTask<S, A> { state in
+            let (value, next) = fn(state)
+            state = next
+            return I.pure(value)
+        }
+    }
+}
+
+public extension StatefulTDeferredTask where S: Sendable, A == S {
+    /// The state itself.
+    /// get :: m s
+    static var get: StatefulTDeferredTask<S, A> {
+        gets { $0 }
+    }
+}
+
+public extension StatefulTDeferredTask where S: Sendable, A == Void {
+    /// Replaces the state.
+    /// put :: s -> m ()
+    /// - Parameter new: The new state.
+    /// - Returns: The stack that replaces the state.
+    static func put(_ new: S) -> StatefulTDeferredTask<S, A> {
+        StatefulTDeferredTask<S, A> { state in
+            state = new
+            return I.pure(())
+        }
+    }
+
+    /// Transforms the state.
+    /// modify :: (s -> s) -> m ()
+    /// - Parameter fn: Computes the next state from the current one.
+    /// - Returns: The stack that transforms the state.
+    static func modify(_ fn: @escaping @Sendable (S) -> S) -> StatefulTDeferredTask<S, A> {
+        StatefulTDeferredTask<S, A> { state in
+            state = fn(state)
+            return I.pure(())
+        }
+    }
+}
+
+// MARK: - Zip
+
+public extension StatefulTDeferredTask where S: Sendable {
+    /// Pairs the values of two stacks (applicative, left to right).
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: StatefulTDeferredTask<S, B>) -> StatefulTDeferredTask<S, (A, B)> {
+        StatefulTDeferredTask<S, (A, B)>.liftA2 { ($0, $1) }(self, other)
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: StatefulTDeferredTask<S, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> StatefulTDeferredTask<S, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension StatefulTDeferredTask where S: Sendable {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.statefulT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> Stateful<S, I2> {
+        rawValue.map(nat)
+    }
+}
+
 // MARK: - Lifting
 
 public extension Stateful where A: DeferredTaskLike, A.Success: Sendable, S: Sendable {

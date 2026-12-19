@@ -63,3 +63,11 @@ public func <* <E: Semigroup, A: Sendable, B: Sendable>(
 ) -> ReactiveConcurrencyTransformers.DeferredStreamTValidation<E, A> {
     lhs.seqLeft(rhs)
 }
+
+/// (<|>) :: DeferredStreamTValidation a -> DeferredStreamTValidation a -> DeferredStreamTValidation a
+public func <|> <E: Semigroup, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.DeferredStreamTValidation<E, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.DeferredStreamTValidation<E, A>
+) -> ReactiveConcurrencyTransformers.DeferredStreamTValidation<E, A> {
+    ReactiveConcurrencyTransformers.DeferredStreamTValidation<E, A>.alt(lhs, rhs())
+}

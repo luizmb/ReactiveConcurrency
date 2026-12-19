@@ -125,6 +125,211 @@ public extension StatefulTPublisher where S: Sendable {
     }
 }
 
+// MARK: - Running
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Wraps a state transition that produces the inner layer.
+    /// - Parameter fn: Computes the inner layer, updating the state in place.
+    init(_ fn: @escaping @Sendable (inout S) -> I) {
+        self.init(Stateful(fn))
+    }
+
+    /// Runs the stack from an initial state.
+    /// runStateT :: StateT s m a -> s -> m (a, s)
+    /// - Parameter initial: The initial state.
+    /// - Returns: The inner layer and the final state.
+    func run(_ initial: S) -> (value: I, state: S) {
+        rawValue.run(initial)
+    }
+
+    /// Runs the stack from an initial state, keeping the inner layer.
+    /// evalStateT :: StateT s m a -> s -> m a
+    /// - Parameter initial: The initial state.
+    /// - Returns: The inner layer.
+    func eval(_ initial: S) -> I {
+        run(initial).value
+    }
+
+    /// Runs the stack from an initial state, keeping the final state.
+    /// execStateT :: StateT s m a -> s -> m s
+    /// - Parameter initial: The initial state.
+    /// - Returns: The final state.
+    func exec(_ initial: S) -> S {
+        run(initial).state
+    }
+}
+
+// MARK: - Lifting one layer
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: Stateful<S, A>) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadState
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Reads a value from the state.
+    /// gets :: (s -> a) -> m a
+    /// - Parameter fn: Projects the value from the state.
+    /// - Returns: The stack holding the projected value, leaving the state alone.
+    static func gets(_ fn: @escaping @Sendable (S) -> A) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A> { state in I.pure(fn(state)) }
+    }
+
+    /// Reads the state and replaces it in one step.
+    /// state :: (s -> (a, s)) -> m a
+    /// - Parameter fn: Computes the value and the next state from the current state.
+    /// - Returns: The stack holding the value, with the state replaced.
+    static func state(_ fn: @escaping @Sendable (S) -> (A, S)) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A> { state in
+            let (value, next) = fn(state)
+            state = next
+            return I.pure(value)
+        }
+    }
+}
+
+public extension StatefulTPublisher where S: Sendable, A == S {
+    /// The state itself.
+    /// get :: m s
+    static var get: StatefulTPublisher<S, E, A> {
+        gets { $0 }
+    }
+}
+
+public extension StatefulTPublisher where S: Sendable, A == Void {
+    /// Replaces the state.
+    /// put :: s -> m ()
+    /// - Parameter new: The new state.
+    /// - Returns: The stack that replaces the state.
+    static func put(_ new: S) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A> { state in
+            state = new
+            return I.pure(())
+        }
+    }
+
+    /// Transforms the state.
+    /// modify :: (s -> s) -> m ()
+    /// - Parameter fn: Computes the next state from the current one.
+    /// - Returns: The stack that transforms the state.
+    static func modify(_ fn: @escaping @Sendable (S) -> S) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A> { state in
+            state = fn(state)
+            return I.pure(())
+        }
+    }
+}
+
+// MARK: - Alternative
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Choice through the inner layer: runs both and combines them with `Publisher.alt`.
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: StatefulTPublisher<S, E, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> StatefulTPublisher<S, E, A>
+    ) -> StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A>(lhs.rawValue.flatMap { left in
+            rhs().rawValue.map { right in I.alt(left, right) }
+        })
+    }
+
+    /// The identity of ``alt(_:_:)``: no value.
+    /// empty :: f a
+    static var empty: StatefulTPublisher<S, E, A> {
+        StatefulTPublisher<S, E, A>(O.pure(I.empty()))
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Maps both sides of the inner Publisher at once, in the same argument order as `Publisher.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<B: Sendable, E2: Error>(
+        _ valueFn: @escaping @Sendable (A) -> B,
+        _ errorFn: @escaping @Sendable (E) -> E2
+    ) -> StatefulTPublisher<S, E2, B> {
+        StatefulTPublisher<S, E2, B>(rawValue.map { $0.map(valueFn).mapError(errorFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Pairs the inner streams positionally, element by element (`Publisher.zip`), truncating to
+    /// the shorter side; the outer layers combine as in `<*>`. Unlike `<*>`, which takes the
+    /// cartesian product of the streams.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: StatefulTPublisher<S, E, B>) -> StatefulTPublisher<S, E, (A, B)> {
+        StatefulTPublisher<S, E, (A, B)> { state in
+            let left = rawValue.runInPlace(&state)
+            let right = other.rawValue.runInPlace(&state)
+            return left.zip(right)
+        }
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: StatefulTPublisher<S, E, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> StatefulTPublisher<S, E, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.statefulT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> Stateful<S, I2> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension StatefulTPublisher where S: Sendable {
+    /// Transforms the failure of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapError<E2: Error>(_ fn: @escaping @Sendable (E) -> E2) -> StatefulTPublisher<S, E2, A> {
+        StatefulTPublisher<S, E2, A>(rawValue.map { $0.mapError(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension Stateful where A: PublisherLike, A.Failure: Error, A.Output: Sendable, S: Sendable {

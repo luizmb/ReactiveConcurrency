@@ -175,6 +175,147 @@ public extension PublisherTEither {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension PublisherTEither {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: Publisher<A, Failure>) -> PublisherTEither<Failure, L, A> {
+        PublisherTEither<Failure, L, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> PublisherTEither<Failure, L, A> {
+        PublisherTEither<Failure, L, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadError
+
+public extension PublisherTEither {
+    /// The stack failed with `error`.
+    /// throwError :: e -> m a
+    /// - Parameter error: The failure.
+    /// - Returns: The failed stack.
+    static func throwError(_ error: L) -> PublisherTEither<Failure, L, A> {
+        PublisherTEither<Failure, L, A>(O.pure(.left(error)))
+    }
+
+    /// Recovers from a failure with another stack; values pass through.
+    /// catchError :: m a -> (e -> m a) -> m a
+    /// - Parameter handler: Builds the stack to run from the failure.
+    /// - Returns: The recovered stack.
+    func catchError(_ handler: @escaping @Sendable (L) -> PublisherTEither<Failure, L, A>) -> PublisherTEither<Failure, L, A> {
+        PublisherTEither<Failure, L, A>(rawValue.flatMap { inner in
+            switch inner {
+            case let .left(error):
+                handler(error).rawValue
+
+            case .right:
+                O.pure(inner)
+            }
+        })
+    }
+}
+
+// MARK: - Alternative
+
+public extension PublisherTEither {
+    /// Choice. Runs `lhs`; where its Either value failed, runs `rhs` and combines with
+    /// `Either.alt`.
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: PublisherTEither<Failure, L, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> PublisherTEither<Failure, L, A>
+    ) -> PublisherTEither<Failure, L, A> {
+        PublisherTEither<Failure, L, A>(lhs.rawValue.flatMap { left in
+            switch left {
+            case .right:
+                O.pure(left)
+
+            default:
+                rhs().rawValue.map { right in I.alt(left, right) }
+            }
+        })
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension PublisherTEither {
+    /// Maps both sides of the inner Either at once, in the same argument order as `Either.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<L2: Sendable, B: Sendable>(
+        _ leftFn: @escaping @Sendable (L) -> L2,
+        _ rightFn: @escaping @Sendable (A) -> B
+    ) -> PublisherTEither<Failure, L2, B> {
+        PublisherTEither<Failure, L2, B>(rawValue.map { $0.bimap(leftFn, rightFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension PublisherTEither {
+    /// Pairs the two stacks positionally, element by element (`Publisher.zip`), pairing each two
+    /// inner values; truncates to the shorter side. Unlike `<*>`, which is the cartesian product.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: PublisherTEither<Failure, L, B>) -> PublisherTEither<Failure, L, (A, B)> {
+        PublisherTEither<Failure, L, (A, B)>(rawValue.zip(other.rawValue).map { pair in
+            pair.0.flatMap { a in pair.1.map { b in (a, b) } }
+        })
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: PublisherTEither<Failure, L, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> PublisherTEither<Failure, L, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension PublisherTEither {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.publisherT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> Publisher<I2, Failure> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension PublisherTEither {
+    /// Transforms the left side of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapLeft<L2: Sendable>(_ fn: @escaping @Sendable (L) -> L2) -> PublisherTEither<Failure, L2, A> {
+        PublisherTEither<Failure, L2, A>(rawValue.map { $0.mapLeft(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension Publisher where Output: EitherLike, Output.Left: Sendable, Output.Right: Sendable {

@@ -63,3 +63,11 @@ public func <* <S: Sendable, A: Sendable, B: Sendable>(
 ) -> ReactiveConcurrencyTransformers.StatefulTDeferredStream<S, A> {
     lhs.seqLeft(rhs)
 }
+
+/// (<|>) :: StatefulTDeferredStream a -> StatefulTDeferredStream a -> StatefulTDeferredStream a
+public func <|> <S: Sendable, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.StatefulTDeferredStream<S, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.StatefulTDeferredStream<S, A>
+) -> ReactiveConcurrencyTransformers.StatefulTDeferredStream<S, A> {
+    ReactiveConcurrencyTransformers.StatefulTDeferredStream<S, A>.alt(lhs, rhs())
+}

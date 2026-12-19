@@ -125,6 +125,90 @@ public extension DeferredTaskTValidation {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension DeferredTaskTValidation {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: DeferredTask<A>) -> DeferredTaskTValidation<E, A> {
+        DeferredTaskTValidation<E, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> DeferredTaskTValidation<E, A> {
+        DeferredTaskTValidation<E, A>(.pure(inner))
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension DeferredTaskTValidation {
+    /// Maps both sides of the inner Validation at once, in the same argument order as `Validation.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<E2: Semigroup, B: Sendable>(
+        _ errorFn: @escaping @Sendable (E) -> E2,
+        _ valueFn: @escaping @Sendable (A) -> B
+    ) -> DeferredTaskTValidation<E2, B> {
+        DeferredTaskTValidation<E2, B>(rawValue.map { $0.bimap(errorFn, valueFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension DeferredTaskTValidation {
+    /// Pairs the values of two stacks (applicative, left to right).
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: DeferredTaskTValidation<E, B>) -> DeferredTaskTValidation<E, (A, B)> {
+        DeferredTaskTValidation<E, (A, B)>.liftA2 { ($0, $1) }(self, other)
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: DeferredTaskTValidation<E, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> DeferredTaskTValidation<E, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension DeferredTaskTValidation {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.deferredTaskT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> DeferredTask<I2> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension DeferredTaskTValidation {
+    /// Transforms the failure of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapError<E2: Semigroup>(_ fn: @escaping @Sendable (E) -> E2) -> DeferredTaskTValidation<E2, A> {
+        DeferredTaskTValidation<E2, A>(rawValue.map { $0.mapError(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension DeferredTask where Success: ValidationLike, Success.Errors: Semigroup, Success.Value: Sendable {

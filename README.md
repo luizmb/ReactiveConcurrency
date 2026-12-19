@@ -762,7 +762,7 @@ Static FP constructors mirror the algebra too: `Publisher.pure(_:)` (a.k.a. `jus
 FP's model: each stack is its own struct (`DeferredTaskTResult`, `PublisherTEither`,
 `ReaderTPublisher`, …) wrapping the nested value, with `map` / `apply` / `flatMap` and the usual
 operators (`<£>`, `<*>`, `>>-`, …) on the stack type. Lift in with `.deferredTaskT`,
-`.deferredStreamT`, `.publisherT`, `.readerT` or `.statefulT`, and leave with `.rawValue`:
+`.deferredStreamT`, `.publisherT`, `.readerT`, `.statefulT` or `.writerT`, and leave with `.rawValue`:
 
 ```swift
 let names = api.fetchUsers()          // Publisher<Result<[User], APIError>, Never>
@@ -771,8 +771,21 @@ let names = api.fetchUsers()          // Publisher<Result<[User], APIError>, Nev
     .rawValue
 ```
 
+Past the monad, each stack gets the capabilities FP's capability table gives its layers: running
+(`run`, `eval`, `exec`), `liftOuter` / `liftInner`, `hoistInner`, the mtl operations (`ask` /
+`local`, `get` / `put` / `modify`, `tell` / `listen` / `censor`, `throwError` / `catchError`),
+`mapError`, `bimap`, `<|>` and `zip`. [`docs/transformer-coverage.md`](docs/transformer-coverage.md)
+lists them per stack.
+
+```swift
+let loadConfig = ReaderTPublisher<Env, APIError, Config> { env in env.api.fetchConfig() }
+    .catchError { _ in .pure(.fallback) }        // recover inside the stack
+    .local { env in env.withTimeout(.seconds(5)) }
+loadConfig.run(liveEnv)                          // Publisher<Config, APIError>
+```
+
 `Validation` accumulates errors via its applicative; the `Array`, `Validation` and `Stateful`
-stacks are applicative-only (no lawful monad). On Apple, FP declares Combine stacks with some of
+stacks, and the `WriterT` ones over an effect, are applicative-only (no lawful monad). On Apple, FP declares Combine stacks with some of
 the same names: qualify (`ReactiveConcurrencyTransformers.PublisherTResult`) where you spell the
 type. This is a niche but powerful layer — reach for it when you're composing effects, not for
 everyday UI streams. See the [Monad Transformers](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/monadtransformers) article.

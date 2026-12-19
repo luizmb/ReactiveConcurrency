@@ -175,6 +175,122 @@ public extension DeferredStreamTWriter {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension DeferredStreamTWriter {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: DeferredStream<A>) -> DeferredStreamTWriter<W, A> {
+        DeferredStreamTWriter<W, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> DeferredStreamTWriter<W, A> {
+        DeferredStreamTWriter<W, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadWriter
+
+public extension DeferredStreamTWriter {
+    /// Pairs each value with the log written alongside it.
+    /// listen :: m a -> m (a, w)
+    /// - Returns: The stack holding the values and their logs.
+    func listen() -> DeferredStreamTWriter<W, (A, W)> {
+        DeferredStreamTWriter<W, (A, W)>(rawValue.map { $0.listen() })
+    }
+
+    /// Transforms the log written alongside each value.
+    /// censor :: (w -> w) -> m a -> m a
+    /// - Parameter fn: Transforms the log.
+    /// - Returns: The stack with the transformed logs.
+    func censor(_ fn: @escaping @Sendable (W) -> W) -> DeferredStreamTWriter<W, A> {
+        DeferredStreamTWriter<W, A>(rawValue.map { $0.censor(fn) })
+    }
+}
+
+public extension DeferredStreamTWriter where A == Void {
+    /// Writes to the log.
+    /// tell :: w -> m ()
+    /// - Parameter log: The entry to append.
+    /// - Returns: The stack that writes `log`.
+    static func tell(_ log: W) -> DeferredStreamTWriter<W, A> {
+        DeferredStreamTWriter<W, A>(.pure(Writer((), log)))
+    }
+}
+
+// MARK: - Alternative
+
+public extension DeferredStreamTWriter {
+    /// Choice through the outer layer: all of `lhs`, then all of `rhs` (`DeferredStream.alt`,
+    /// concat).
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: DeferredStreamTWriter<W, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> DeferredStreamTWriter<W, A>
+    ) -> DeferredStreamTWriter<W, A> {
+        DeferredStreamTWriter<W, A>(O.alt(lhs.rawValue, rhs().rawValue))
+    }
+
+    /// The identity of ``alt(_:_:)``: no value.
+    /// empty :: f a
+    static var empty: DeferredStreamTWriter<W, A> {
+        DeferredStreamTWriter<W, A>(O.empty())
+    }
+}
+
+// MARK: - Zip
+
+public extension DeferredStreamTWriter {
+    /// Pairs the two stacks positionally, element by element (`DeferredStream.zip`), pairing each
+    /// two inner values; truncates to the shorter side. Unlike `<*>`, which is the cartesian
+    /// product.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: DeferredStreamTWriter<W, B>) -> DeferredStreamTWriter<W, (A, B)> {
+        DeferredStreamTWriter<W, (A, B)>(DeferredStream.zip(rawValue, other.rawValue).map { pair in
+            Writer<W, (A, B)>.zip(pair.0, pair.1)
+        })
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: DeferredStreamTWriter<W, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> DeferredStreamTWriter<W, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension DeferredStreamTWriter {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.deferredStreamT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> DeferredStream<I2> {
+        rawValue.map(nat)
+    }
+}
+
 // MARK: - Lifting
 
 public extension DeferredStream where Element: WriterLike, Element.Log: Monoid, Element.Value: Sendable {

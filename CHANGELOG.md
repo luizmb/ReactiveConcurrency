@@ -18,6 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interval". (#46)
 - `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` (RxSwift's
   `flatMapFirst`: ignore values while an inner publisher runs) on `Publisher`. (#41)
+- Stream-stack capabilities from FP 4's capability table (#43), generated for every stack:
+  running (`ReaderT`: closure `init`, `run`, `callAsFunction`, `contramap`; `StatefulT`: closure
+  `init`, `run`, `eval`, `exec`; `WriterT`: `init(_:log:)`, `run()`), `liftOuter` / `liftInner`,
+  `hoistInner`, MonadReader (`ask`, `asks`, `local`), MonadState (`get`, `gets`, `put`, `modify`,
+  `state`), MonadWriter (`tell`, `listen`, `censor`), MonadError (`throwError`, `catchError`),
+  `mapError` / `mapLeft`, `bimap`, Alternative (static `alt`, `<|>`, `empty`) and `zip` / `zipWith`.
+  On streams `<|>` is concatenation through an Alternative outer layer, or MaybeT / ExceptT choice
+  per element through the inner layer on monad stacks; `zip` pairs a stream layer positionally.
+- Six stacks: `WriterTDeferredTask`, `WriterTDeferredStream`, `WriterTPublisher` (lifted with
+  `.writerT`) and `DeferredTaskTStateful`, `DeferredStreamTStateful`, `PublisherTStateful`, all
+  applicative.
+- `docs/transformer-coverage.md`, generated, lists every stack's capabilities; CI runs
+  `swift Scripts/GenerateTransformers.swift --check` so the generated code can't drift.
 - `materialize()` (`Publisher<T, E>` → `Publisher<Result<T, E>, Never>`) and `dematerialize()`
   (the inverse): collapse a `Publisher<Result<T, E>, Never>` into the failure channel in order,
   without inner publishers. (#41)
@@ -35,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Migrating: keep `.flatMap` where the order should follow the source (most call sites, including
   `.flatMap(\.publisher)` over `Result`s, which `dematerialize()` now does better); write
   `.mergeMap` where inner publishers must overlap (concurrent requests). (#41)
+- **BREAKING**: `DeferredTaskTOptional.alt(_:)` / `DeferredTaskTResult.alt(_:)` (instance methods) are
+  replaced by the generated static `alt(_:_:)` and `<|>`, as on every Alternative stack; `race`
+  stays. (#43)
 
 ### Fixed
 - `flatMap(maxPublishers:_:)` hung forever for a very large bound (`Int.max`) or for 0, and a large

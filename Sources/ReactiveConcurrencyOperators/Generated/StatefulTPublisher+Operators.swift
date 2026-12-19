@@ -63,3 +63,11 @@ public func <* <S: Sendable, E: Error, A: Sendable, B: Sendable>(
 ) -> ReactiveConcurrencyTransformers.StatefulTPublisher<S, E, A> {
     lhs.seqLeft(rhs)
 }
+
+/// (<|>) :: StatefulTPublisher a -> StatefulTPublisher a -> StatefulTPublisher a
+public func <|> <S: Sendable, E: Error, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.StatefulTPublisher<S, E, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.StatefulTPublisher<S, E, A>
+) -> ReactiveConcurrencyTransformers.StatefulTPublisher<S, E, A> {
+    ReactiveConcurrencyTransformers.StatefulTPublisher<S, E, A>.alt(lhs, rhs())
+}
