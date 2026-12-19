@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `runInPlace(&state)` (was `run(&state)`). Inner `Either` / `Validation` values map with `map`
   (`mapRight` / `mapSuccess` are gone from FP).
 
+### Fixed
+- `flatMap(maxPublishers:_:)` hung forever for a very large bound (`Int.max`) or for 0, and a large
+  bound kept a core busy after cancellation: it pre-filled one slot per allowed publisher. It now
+  counts the running inner publishers, which costs O(1) for any bound; a bound below 1 is treated
+  as 1 (it used to hang, or trap when negative). (#44)
+
 ## [2.0.0] - 2026-10-16
 
 FP 3 migration. Breaking: the transformer layer moves to FP 3's one-struct-per-stack model, and the

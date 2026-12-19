@@ -4,8 +4,10 @@ public extension Publisher {
     /// Maps each element to a publisher and flattens their outputs, bounding concurrency to `maxPublishers`.
     ///
     /// Upstream consumption pauses when all slots are taken, providing natural backpressure.
+    /// The bound costs nothing up front, so any value (`Int.max` included) starts immediately.
+    /// A bound below 1 is treated as 1: one inner publisher at a time.
     /// - Parameters:
-    ///   - maxPublishers: The maximum number of inner publishers active at once.
+    ///   - maxPublishers: The maximum number of inner publishers active at once (at least 1).
     ///   - transform: A closure mapping each element to an inner publisher.
     /// - Returns: A publisher that emits the flattened inner outputs in arrival order.
     func flatMap<T: Sendable>(
@@ -13,6 +15,7 @@ public extension Publisher {
         _ transform: @escaping @Sendable (Output) -> Publisher<T, Failure>
     ) -> Publisher<T, Failure> {
         let selfFactory = _stream.factory
+        let limit = Swift.max(1, maxPublishers)
         return Publisher<T, Failure>(DeferredStream {
             let upstream = selfFactory()
             return AsyncStream<Result<T, Failure>> { raw in
@@ -20,39 +23,34 @@ public extension Publisher {
                 // failure the last event.
                 let gate = TerminalGate(raw)
                 let task = Task {
-                    let (slots, slotsCont) = AsyncStream<Void>.makeStream(
-                        bufferingPolicy: .bufferingNewest(maxPublishers)
-                    )
-                    for _ in 0..<maxPublishers {
-                        slotsCont.yield(())
-                    }
-                    let slotsBox = StreamBox<Void>(slots)
-
-                    await withTaskCancellationHandler {
-                        await withTaskGroup(of: Void.self) { group in
-                            outer: for await result in upstream {
-                                switch result {
-                                case let .success(value):
-                                    guard await slotsBox.next() != nil else { break outer }
-                                    guard !Task.isCancelled else { break outer }
-                                    let inner = transform(value)._stream.factory()
-                                    group.addTask {
-                                        defer { slotsCont.yield(()) }
-                                        for await r in inner {
-                                            if case .failure = r { gate.finish(with: r); return }
-                                            guard gate.yield(r) else { return }
-                                        }
-                                    }
-                                case let .failure(e):
-                                    gate.finish(with: .failure(e)); break outer
+                    await withTaskGroup(of: Void.self) { group in
+                        // Inner publishers still running. When the bound is reached, the loop waits
+                        // for one to finish before taking the next upstream element: O(1) for any
+                        // bound, with the same backpressure as a pre-filled slot stream.
+                        var active = 0
+                        outer: for await result in upstream {
+                            switch result {
+                            case let .success(value):
+                                if active == limit {
+                                    await group.next()
+                                    active -= 1
                                 }
+                                guard !Task.isCancelled else { break outer }
+                                let inner = transform(value)._stream.factory()
+                                active += 1
+                                group.addTask {
+                                    for await r in inner {
+                                        if case .failure = r { gate.finish(with: r); return }
+                                        guard gate.yield(r) else { return }
+                                    }
+                                }
+                            case let .failure(e):
+                                gate.finish(with: .failure(e)); break outer
                             }
-                            for await _ in group {}
                         }
-                        gate.finish()
-                    } onCancel: {
-                        slotsCont.finish() // unblock any waiting slotsBox.next()
+                        for await _ in group {}
                     }
+                    gate.finish()
                 }
                 raw.onTermination = { _ in task.cancel() }
             }
