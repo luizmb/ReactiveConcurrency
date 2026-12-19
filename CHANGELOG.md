@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves the observer), and `notifications(named:object:)` for the bare fact. The observer is
   registered when a subscription starts and removed when it ends. Named apart from Foundation's
   Combine `publisher(for:object:)` on Apple platforms.
+- `Publisher.now(clock:)`: the clock's current instant, read when a subscription starts (not when
+  the pipeline is built), then finish. With `timer(every:clock:)` it makes "now, then every
+  interval". (#46)
 
 ### Changed
 - **BREAKING**: FP dependency bumped to 4.0.0. The stacks follow FP 4's naming standard: the
