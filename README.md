@@ -728,7 +728,7 @@ Static FP constructors mirror the algebra too: `Publisher.pure(_:)` (a.k.a. `jus
 ### Monad transformers
 
 `ReactiveConcurrencyTransformers` provides transformer stacks over the three effects, following
-FP 3's model: each stack is its own struct (`DeferredTaskTResult`, `PublisherTEither`,
+FP's model: each stack is its own struct (`DeferredTaskTResult`, `PublisherTEither`,
 `ReaderTPublisher`, …) wrapping the nested value, with `map` / `apply` / `flatMap` and the usual
 operators (`<£>`, `<*>`, `>>-`, …) on the stack type. Lift in with `.deferredTaskT`,
 `.deferredStreamT`, `.publisherT`, `.readerT` or `.statefulT`, and leave with `.rawValue`:

@@ -14,8 +14,8 @@ func applyStatefulDeferredStream<S, A: Sendable, B: Sendable>(
     _ sa: Stateful<S, DeferredStream<A>>
 ) -> Stateful<S, DeferredStream<B>> {
     Stateful<S, DeferredStream<B>> { s in
-        let dsF = sf.run(&s)
-        let dsA = sa.run(&s)
+        let dsF = sf.runInPlace(&s)
+        let dsA = sa.runInPlace(&s)
         return applyDeferredStream(dsF, dsA)
     }
 }
@@ -26,8 +26,8 @@ func liftA2StatefulDeferredStream<S, A: Sendable, B: Sendable, C: Sendable>(
 ) -> @Sendable (Stateful<S, DeferredStream<A>>, Stateful<S, DeferredStream<B>>) -> Stateful<S, DeferredStream<C>> {
     { sa, sb in
         Stateful<S, DeferredStream<C>> { s in
-            let dsA = sa.run(&s)
-            let dsB = sb.run(&s)
+            let dsA = sa.runInPlace(&s)
+            let dsB = sb.runInPlace(&s)
             return liftA2DeferredStream(fn)(dsA, dsB)
         }
     }
@@ -38,7 +38,7 @@ func seqRightStatefulDeferredStream<S, A: Sendable, B: Sendable>(
     _ lhs: Stateful<S, DeferredStream<A>>,
     _ rhs: Stateful<S, DeferredStream<B>>
 ) -> Stateful<S, DeferredStream<B>> {
-    Stateful<S, DeferredStream<B>> { s in lhs.run(&s).seqRight(rhs.run(&s)) }
+    Stateful<S, DeferredStream<B>> { s in lhs.runInPlace(&s).seqRight(rhs.runInPlace(&s)) }
 }
 
 /// seqLeft for StatefulTDeferredStream
@@ -46,5 +46,5 @@ func seqLeftStatefulDeferredStream<S, A: Sendable, B: Sendable>(
     _ lhs: Stateful<S, DeferredStream<A>>,
     _ rhs: Stateful<S, DeferredStream<B>>
 ) -> Stateful<S, DeferredStream<A>> {
-    Stateful<S, DeferredStream<A>> { s in lhs.run(&s).seqLeft(rhs.run(&s)) }
+    Stateful<S, DeferredStream<A>> { s in lhs.runInPlace(&s).seqLeft(rhs.runInPlace(&s)) }
 }

@@ -43,7 +43,7 @@ This library follows strict, Haskell-inspired functional programming. See the RE
 
 ## Transformer stacks
 
-The monad-transformer stacks follow FP 3's model: each stack is its own struct named
+The monad-transformer stacks follow FP's model: each stack is its own struct named
 `OuterTInner` (`DeferredTaskTResult`, `ReaderTPublisher`, …) wrapping the whole nested value, with
 `map` / `pure` / `apply` / `liftA2` / `seqRight` / `seqLeft` and, on lawful monads, `flatMap` /
 `bind` / `kleisli` / `kleisliBack`. The operators live in `ReactiveConcurrencyOperators` and are

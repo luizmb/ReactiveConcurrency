@@ -12,5 +12,5 @@ func mapTDeferredStreamValidation<E: Semigroup & Sendable, A: Sendable, B: Senda
     _ fn: @escaping @Sendable (A) -> B,
     _ stream: DeferredStream<Validation<E, A>>
 ) -> DeferredStream<Validation<E, B>> {
-    stream.map { v in v.mapSuccess(fn) }
+    stream.map { v in v.map(fn) }
 }
