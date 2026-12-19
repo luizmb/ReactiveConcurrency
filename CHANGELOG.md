@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registered when a subscription starts and removed when it ends. Named apart from Foundation's
   Combine `publisher(for:object:)` on Apple platforms.
 
+### Changed
+- **BREAKING**: FP dependency bumped to 4.0.0. The stacks follow FP 4's naming standard: the
+  `ReaderT` stacks' `rawValue` runs with `run(_:)` (was `runReader(_:)`), the `StatefulT` stacks'
+  `rawValue` with `run(_:)` returning `(value:, state:)` (was `runStateful(_:)`) or in place with
+  `runInPlace(&state)` (was `run(&state)`). Inner `Either` / `Validation` values map with `map`
+  (`mapRight` / `mapSuccess` are gone from FP).
+
 ## [2.0.0] - 2026-10-16
 
 FP 3 migration. Breaking: the transformer layer moves to FP 3's one-struct-per-stack model, and the

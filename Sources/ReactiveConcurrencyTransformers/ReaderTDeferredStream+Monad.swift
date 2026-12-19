@@ -13,7 +13,7 @@ extension Reader {
     ) -> Reader<Environment, DeferredStream<B>>
     where Output == DeferredStream<A>, Environment: Sendable {
         Reader<Environment, DeferredStream<B>> { env in
-            self.runReader(env).flatMap { a in fn(a).runReader(env) }
+            self.run(env).flatMap { a in fn(a).run(env) }
         }
     }
 }

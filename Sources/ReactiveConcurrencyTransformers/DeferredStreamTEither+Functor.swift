@@ -11,5 +11,5 @@ func mapTDeferredStreamEither<L: Sendable, A: Sendable, B: Sendable>(
     _ fn: @escaping @Sendable (A) -> B,
     _ stream: DeferredStream<Either<L, A>>
 ) -> DeferredStream<Either<L, B>> {
-    stream.map { either in either.mapRight(fn) }
+    stream.map { either in either.map(fn) }
 }

@@ -13,5 +13,5 @@ func mapTPublisherEither<L: Sendable, A: Sendable, B: Sendable, F: Error>(
     _ fn: @escaping @Sendable (A) -> B,
     _ publisher: Publisher<Either<L, A>, F>
 ) -> Publisher<Either<L, B>, F> {
-    publisher.map { either in either.mapRight(fn) }
+    publisher.map { either in either.map(fn) }
 }

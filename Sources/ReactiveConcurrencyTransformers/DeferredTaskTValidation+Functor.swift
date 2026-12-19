@@ -12,5 +12,5 @@ func mapTDeferredTaskValidation<E: Semigroup & Sendable, A: Sendable, B: Sendabl
     _ fn: @escaping @Sendable (A) -> B,
     _ task: DeferredTask<Validation<E, A>>
 ) -> DeferredTask<Validation<E, B>> {
-    task.map { v in v.mapSuccess(fn) }
+    task.map { v in v.map(fn) }
 }

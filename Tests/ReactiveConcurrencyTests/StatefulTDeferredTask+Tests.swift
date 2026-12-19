@@ -25,7 +25,7 @@ import Testing
             return DeferredTask { v }
         }
         let mapped = s.statefulT.map { $0 + 100 }
-        let (task, finalState) = mapped.rawValue.runStateful(3)
+        let (task, finalState) = mapped.rawValue.run(3)
         let result = await task.run()
         #expect(result == 103)
         #expect(finalState == 4)
@@ -50,7 +50,7 @@ import Testing
         }
         let result = StatefulTDeferredTask.apply(sf.statefulT, sa.statefulT)
         var s = 0
-        let task = result.rawValue.run(&s)
+        let task = result.rawValue.runInPlace(&s)
         let value = await task.run()
         #expect(value == "11")
         #expect(s == 11)

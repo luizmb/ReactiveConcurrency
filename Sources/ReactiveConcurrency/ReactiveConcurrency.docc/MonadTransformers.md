@@ -60,7 +60,7 @@ positional element-wise choice that is not a lawful Alternative (no `<|>`).
 
 ## Why some stacks have no monad
 
-RC follows FP 3 and takes Haskell as the source of truth:
+RC follows FP and takes Haskell as the source of truth:
 
 - **`Array` inside an effect is `ListT` done wrong.** `DeferredTask<[A]>` has no lawful monad unless
   the effect is commutative, so `…TArray` is applicative-only (like Haskell's `Compose`).

@@ -48,7 +48,7 @@ private func collectP<A: Sendable>(_ p: Publisher<A, Never>) async -> [A] {
     private let f: @Sendable (Int) -> T = { n in T(Reader { env in DeferredTask { n + env + 1 } }) }
     private let g: @Sendable (Int) -> T = { n in T(Reader { _ in DeferredTask { n * 3 } }) }
 
-    private func run(_ t: T, _ env: Int = 0) async -> Int { await t.rawValue.runReader(env).run() }
+    private func run(_ t: T, _ env: Int = 0) async -> Int { await t.rawValue.run(env).run() }
 
     @Test func leftIdentity() async {
         #expect(await run(T.pure(5).flatMap(f)) == run(f(5)))
@@ -83,7 +83,7 @@ private func collectP<A: Sendable>(_ p: Publisher<A, Never>) async -> [A] {
     private let f: @Sendable (Int) -> T = { n in T(Reader { env in streamOf([n + env + 1, n + env + 1]) }) }
     private let g: @Sendable (Int) -> T = { n in T(Reader { _ in streamOf([n * 3, n * 3]) }) }
 
-    private func run(_ t: T, _ env: Int = 0) async -> [Int] { await collectS(t.rawValue.runReader(env)) }
+    private func run(_ t: T, _ env: Int = 0) async -> [Int] { await collectS(t.rawValue.run(env)) }
 
     @Test func leftIdentity() async {
         #expect(await run(T.pure(5).flatMap(f)) == run(f(5)))
@@ -118,7 +118,7 @@ private func collectP<A: Sendable>(_ p: Publisher<A, Never>) async -> [A] {
     private let f: @Sendable (Int) -> T = { n in T(Reader { env in Publisher<Int, Never>.just(n + env + 1) }) }
     private let g: @Sendable (Int) -> T = { n in T(Reader { _ in Publisher<Int, Never>.just(n * 3) }) }
 
-    private func run(_ t: T, _ env: Int = 0) async -> [Int] { await collectP(t.rawValue.runReader(env)) }
+    private func run(_ t: T, _ env: Int = 0) async -> [Int] { await collectP(t.rawValue.run(env)) }
 
     @Test func leftIdentity() async {
         #expect(await run(T.pure(5).flatMap(f)) == run(f(5)))

@@ -1,13 +1,13 @@
 {
-  "originHash" : "6d98eb932082e47419e700bcddcd2f6f35b9faa721a978f2692c32d4d0480907",
+  "originHash" : "af9b0af9a3e3bd2fdd000692d4a2da988fab6e671d4e2c5b22cf1cce324c508e",
   "pins" : [
     {
       "identity" : "fp",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/luizmb/FP.git",
       "state" : {
-        "revision" : "a825632d12443a554c53039f8871d1fc59f687f1",
-        "version" : "3.0.0"
+        "revision" : "9d9f1cb32a1e959888d4b0e46406920b19d5a4bf",
+        "version" : "4.0.0"
       }
     },
     {

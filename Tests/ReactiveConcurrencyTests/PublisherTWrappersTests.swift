@@ -24,20 +24,20 @@ private func vals<O: Sendable, F: Error>(_ publisher: Publisher<O, F>) async -> 
     @Test func mapThreadsEnvironment() async {
         let reader = Reader<Int, Publisher<Int, Never>> { env in .just(env) }
         let mapped = reader.readerT.map { $0 * 2 }
-        #expect(await vals(mapped.rawValue.runReader(5)) == [10])
+        #expect(await vals(mapped.rawValue.run(5)) == [10])
     }
 
     @Test func liftA2CombinesUnderSharedEnv() async {
         let r1 = Reader<Int, Publisher<Int, Never>> { env in .just(env) }
         let r2 = Reader<Int, Publisher<Int, Never>> { env in .just(env + 1) }
         let combined = ReactiveConcurrencyTransformers.ReaderTPublisher.liftA2(+)(r1.readerT, r2.readerT)
-        #expect(await vals(combined.rawValue.runReader(10)) == [21])
+        #expect(await vals(combined.rawValue.run(10)) == [21])
     }
 
     @Test func flatMap() async {
         let reader = Reader<Int, Publisher<Int, Never>> { env in .just(env) }
         let chained = reader.readerT >>- { n in Reader<Int, Publisher<Int, Never>> { env in .just(n + env) }.readerT }
-        #expect(await vals(chained.rawValue.runReader(3)) == [6])
+        #expect(await vals(chained.rawValue.run(3)) == [6])
     }
 }
 
@@ -84,7 +84,7 @@ private func vals<O: Sendable, F: Error>(_ publisher: Publisher<O, F>) async -> 
         }
         let mapped = stateful.statefulT.map { $0 * 10 }
         var state = 0
-        let publisher = mapped.rawValue.run(&state)
+        let publisher = mapped.rawValue.runInPlace(&state)
         #expect(await vals(publisher) == [10])
         #expect(state == 1)
     }
@@ -95,7 +95,7 @@ private func vals<O: Sendable, F: Error>(_ publisher: Publisher<O, F>) async -> 
         }
         let combined = ReactiveConcurrencyTransformers.StatefulTPublisher.liftA2(+)(bump().statefulT, bump().statefulT)
         var state = 0
-        let publisher = combined.rawValue.run(&state)
+        let publisher = combined.rawValue.runInPlace(&state)
         #expect(await vals(publisher) == [3]) // (1) + (2)
         #expect(state == 2)
     }

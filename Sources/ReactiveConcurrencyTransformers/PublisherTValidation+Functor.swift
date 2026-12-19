@@ -12,5 +12,5 @@ func mapTPublisherValidation<E: Semigroup & Sendable, A: Sendable, B: Sendable, 
     _ fn: @escaping @Sendable (A) -> B,
     _ publisher: Publisher<Validation<E, A>, F>
 ) -> Publisher<Validation<E, B>, F> {
-    publisher.map { v in v.mapSuccess(fn) }
+    publisher.map { v in v.map(fn) }
 }

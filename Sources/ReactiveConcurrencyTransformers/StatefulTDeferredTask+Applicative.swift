@@ -15,8 +15,8 @@ func applyStatefulDeferredTask<S, A: Sendable, B: Sendable>(
     _ sa: Stateful<S, DeferredTask<A>>
 ) -> Stateful<S, DeferredTask<B>> {
     Stateful<S, DeferredTask<B>> { s in
-        let dtF = sf.run(&s)
-        let dtA = sa.run(&s)
+        let dtF = sf.runInPlace(&s)
+        let dtA = sa.runInPlace(&s)
         return applyDeferredTask(dtF, dtA)
     }
 }
@@ -27,8 +27,8 @@ func liftA2StatefulDeferredTask<S, A: Sendable, B: Sendable, C: Sendable>(
 ) -> @Sendable (Stateful<S, DeferredTask<A>>, Stateful<S, DeferredTask<B>>) -> Stateful<S, DeferredTask<C>> {
     { sa, sb in
         Stateful<S, DeferredTask<C>> { s in
-            let dtA = sa.run(&s)
-            let dtB = sb.run(&s)
+            let dtA = sa.runInPlace(&s)
+            let dtB = sb.runInPlace(&s)
             return liftA2DeferredTask(fn)(dtA, dtB)
         }
     }
@@ -39,7 +39,7 @@ func seqRightStatefulDeferredTask<S, A: Sendable, B: Sendable>(
     _ lhs: Stateful<S, DeferredTask<A>>,
     _ rhs: Stateful<S, DeferredTask<B>>
 ) -> Stateful<S, DeferredTask<B>> {
-    Stateful<S, DeferredTask<B>> { s in lhs.run(&s).seqRight(rhs.run(&s)) }
+    Stateful<S, DeferredTask<B>> { s in lhs.runInPlace(&s).seqRight(rhs.runInPlace(&s)) }
 }
 
 /// seqLeft for StatefulTDeferredTask
@@ -47,5 +47,5 @@ func seqLeftStatefulDeferredTask<S, A: Sendable, B: Sendable>(
     _ lhs: Stateful<S, DeferredTask<A>>,
     _ rhs: Stateful<S, DeferredTask<B>>
 ) -> Stateful<S, DeferredTask<A>> {
-    Stateful<S, DeferredTask<A>> { s in lhs.run(&s).seqLeft(rhs.run(&s)) }
+    Stateful<S, DeferredTask<A>> { s in lhs.runInPlace(&s).seqLeft(rhs.runInPlace(&s)) }
 }
