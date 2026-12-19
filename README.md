@@ -221,6 +221,9 @@ Publisher<Data, NetworkError>.future {              // async throws(NetworkError
 // A repeating timer (values are clock instants).
 Publisher<C.Instant, Never>.timer(every: .seconds(1), clock: ContinuousClock())
 
+// The clock's current instant, read at subscription (not when the pipeline is built), then finish.
+Publisher<C.Instant, Never>.now(clock: ContinuousClock())
+
 // Bridge an existing AsyncStream.
 someAsyncStream.eraseToPublisher()                   // Publisher<Element, Never>
 ```
