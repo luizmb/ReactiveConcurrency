@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- `ReactiveConcurrencyParsing`, a new product running FP's `Parser`, `Printer` and `Codec` over
+  streams: `Publisher.parse(with:maxBuffered:)` frames a stream of chunks (bytes, text)
+  incrementally into values, `Publisher.print(with:)` prints values into chunks, both taking a
+  parser / printer or a codec, with typed `StreamParseFailure` / `StreamPrintFailure`. Same operators
+  on `DeferredStream`. The framing is a pure `Framer` value.
 - `NotificationCenter.notifications(named:object:_:)`: a center's notifications as a cold
   `Publisher`, of what a transform reads off each one (`Notification` is not `Sendable`, so it never
   leaves the observer), and `notifications(named:object:)` for the bare fact. The observer is
