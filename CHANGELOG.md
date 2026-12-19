@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Publisher.now(clock:)`: the clock's current instant, read when a subscription starts (not when
   the pipeline is built), then finish. With `timer(every:clock:)` it makes "now, then every
   interval". (#46)
+- `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` (RxSwift's
+  `flatMapFirst`: ignore values while an inner publisher runs) on `Publisher`. (#41)
+- `materialize()` (`Publisher<T, E>` → `Publisher<Result<T, E>, Never>`) and `dematerialize()`
+  (the inverse): collapse a `Publisher<Result<T, E>, Never>` into the failure channel in order,
+  without inner publishers. (#41)
 
 ### Changed
 - **BREAKING**: FP dependency bumped to 4.0.0. The stacks follow FP 4's naming standard: the
@@ -23,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rawValue` with `run(_:)` returning `(value:, state:)` (was `runStateful(_:)`) or in place with
   `runInPlace(&state)` (was `run(&state)`). Inner `Either` / `Validation` values map with `map`
   (`mapRight` / `mapSuccess` are gone from FP).
+- **BREAKING**: `flatMap` is the lawful bind on every type: `Publisher.flatMap(_:)` (the method)
+  now concatenates (each inner publisher completes before the next starts, outputs in source order),
+  agreeing with `>>-`, the static form and `DeferredStream.flatMap`. Combine's merging `flatMap` is
+  now `mergeMap(_:)`, and `flatMap(maxPublishers:_:)` is `mergeMap(maxConcurrent:_:)`. No shims.
+  Migrating: keep `.flatMap` where the order should follow the source (most call sites, including
+  `.flatMap(\.publisher)` over `Result`s, which `dematerialize()` now does better); write
+  `.mergeMap` where inner publishers must overlap (concurrent requests). (#41)
 
 ### Fixed
 - `flatMap(maxPublishers:_:)` hung forever for a very large bound (`Int.max`) or for 0, and a large

@@ -195,24 +195,24 @@ private func intStream(_ xs: [Int]) -> DeferredStream<Int> {
         #expect(await collect(p.map(inc).map(dbl)) == collect(p.map { dbl(inc($0)) }))
     }
 
-    // Ordered monad laws use flatMap(maxPublishers: 1): plain flatMap is an unordered merge.
+    // flatMap is the ordered concat bind, so the monad laws hold for it (#41).
     @Test func monadLeftIdentity() async {
         let a = 5
         let f: @Sendable (Int) -> Publisher<Int, Never> = { .sequence([$0, $0 + 1]) }
-        #expect(await collect(Publisher<Int, Never>.just(a).flatMap(maxPublishers: 1, f)) == collect(f(a)))
+        #expect(await collect(Publisher<Int, Never>.just(a).flatMap(f)) == collect(f(a)))
     }
 
     @Test func monadRightIdentity() async {
         let m = from([1, 2, 3])
-        #expect(await collect(m.flatMap(maxPublishers: 1) { .just($0) }) == collect(m))
+        #expect(await collect(m.flatMap { .just($0) }) == collect(m))
     }
 
     @Test func monadAssociativity() async {
         let m = from([1, 2])
         let f: @Sendable (Int) -> Publisher<Int, Never> = { .sequence([$0, $0 * 10]) }
         let g: @Sendable (Int) -> Publisher<Int, Never> = { .just($0 + 100) }
-        let lhs = m.flatMap(maxPublishers: 1, f).flatMap(maxPublishers: 1, g)
-        let rhs = m.flatMap(maxPublishers: 1) { a in f(a).flatMap(maxPublishers: 1, g) }
+        let lhs = m.flatMap(f).flatMap(g)
+        let rhs = m.flatMap { a in f(a).flatMap(g) }
         #expect(await collect(lhs) == collect(rhs))
     }
 

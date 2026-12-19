@@ -31,7 +31,8 @@ modern, pragmatic view:
 - **Founded on functional algebra.** `Publisher` is a lawful Functor, Applicative, Monad, and
   (concat) Alternative. The FP algebra binds with ordered concat, and `<*>` is `ap`, derived from it
   (the cartesian product, in order), so the two always agree; `zip` is there for positional
-  pairing. The `flatMap(_:)` method keeps Combine's merge semantics. **Opt-in symbolic operators**
+  pairing. `flatMap` always means that ordered bind; the concurrent flattenings are named for what
+  they do (`mergeMap`, `switchMap`, `exhaustMap`). **Opt-in symbolic operators**
   (`<£>`, `>>-`, `<*>`, …) are there for point-free composition, ordinary methods for everyone else.
 - **Genuinely cross-platform.** CI builds and runs the full test suite on **macOS, Linux, Android
   (emulator), and Windows**. No `Combine`, `UIKit`, or any Apple-only API in the library.
@@ -460,7 +461,10 @@ a.eraseToPublisher()
 // a=1, b="a" → "1a";  a=2 → "2a";  b="b" → "2b"
 ```
 
-#### `flatMap` — map each value to a publisher and flatten
+#### `flatMap` — map each value to a publisher and concatenate
+
+`flatMap` is the lawful monadic bind (Rx's `concatMap`): each inner publisher runs to completion
+before the next starts, so outputs keep the source order.
 
 ```
 input:              ─1───────2────────▶
@@ -469,8 +473,32 @@ input:              ─1───────2────────▶
 ```swift
 [1, 2].publisher                                       // Publisher<Int, Never>
     .flatMap { n in [n*10, n*10+1].publisher }         // Publisher<Int, Never> → 10,11,20,21
-    // Bound the concurrency of inner publishers:
-    .flatMap(maxPublishers: 1) { … }                   // sequential (one inner at a time)
+```
+
+#### `mergeMap`, `switchMap`, `exhaustMap` — concurrent flattening
+
+Not lawful binds, so they carry their own names (Combine's `flatMap` is `mergeMap` here):
+
+| Operator | Inner publishers | Output order |
+|---|---|---|
+| `flatMap` | one at a time | source order |
+| `mergeMap` / `mergeMap(maxConcurrent:)` | concurrently (bounded) | arrival order |
+| `switchMap` | a new value cancels the running inner | latest only |
+| `exhaustMap` | values are ignored while an inner runs | first wins |
+
+```swift
+requests.publisher.mergeMap(maxConcurrent: 4) { req in fetch(req) }   // up to 4 at once
+queries.switchMap { query in search(query) }                          // search-as-you-type
+taps.exhaustMap { _ in submit() }                                      // ignore taps while submitting
+```
+
+#### `materialize` / `dematerialize` — failures as values
+
+```swift
+// Publisher<Result<T, E>, Never> → Publisher<T, E>: ordered, no inner publishers.
+results.dematerialize()
+// Publisher<T, E> → Publisher<Result<T, E>, Never>
+values.materialize()
 ```
 
 #### `switchToLatest` — flatten a publisher-of-publishers, cancelling the previous inner

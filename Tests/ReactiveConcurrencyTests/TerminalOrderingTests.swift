@@ -76,16 +76,16 @@ private func lostFailures<A: Sendable>(
         #expect(lost == 0)
     }
 
-    @Test func flatMapEndsWithExactlyOneFailure() async {
+    @Test func mergeMapEndsWithExactlyOneFailure() async {
         let lost = await lostFailures {
-            values(3).flatMap { n in n == 1 ? .fail(.boom) : values(20) }
+            values(3).mergeMap { n in n == 1 ? .fail(.boom) : values(20) }
         }
         #expect(lost == 0)
     }
 
-    @Test func boundedFlatMapEndsWithExactlyOneFailure() async {
+    @Test func boundedMergeMapEndsWithExactlyOneFailure() async {
         let lost = await lostFailures {
-            values(3).flatMap(maxPublishers: 3) { n in n == 1 ? .fail(.boom) : values(20) }
+            values(3).mergeMap(maxConcurrent: 3) { n in n == 1 ? .fail(.boom) : values(20) }
         }
         #expect(lost == 0)
     }
