@@ -63,3 +63,11 @@ public func <* <Failure: Error, A: Sendable, B: Sendable>(
 ) -> ReactiveConcurrencyTransformers.PublisherTArray<Failure, A> {
     lhs.seqLeft(rhs)
 }
+
+/// (<|>) :: PublisherTArray a -> PublisherTArray a -> PublisherTArray a
+public func <|> <Failure: Error, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.PublisherTArray<Failure, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.PublisherTArray<Failure, A>
+) -> ReactiveConcurrencyTransformers.PublisherTArray<Failure, A> {
+    ReactiveConcurrencyTransformers.PublisherTArray<Failure, A>.alt(lhs, rhs())
+}

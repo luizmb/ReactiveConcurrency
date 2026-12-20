@@ -51,20 +51,35 @@ transform-closure overload that maps the tuple in place. `zip` is positional and
 applicative (`<*>`, `liftA2Publisher`) is the cartesian product instead, consistent with `>>-` (see
 <doc:FunctionalAlgebra>).
 
-### flatMap and maxPublishers
+### flatMap, and the concurrent flattenings
 
-`flatMap` maps each value to a *new* publisher and flattens the results. By default all inner
-publishers run concurrently. Passing `maxPublishers:` bounds how many run at once — `maxPublishers:
-1` makes it strictly sequential, which is the framework's real backpressure lever (upstream
-consumption pauses while all slots are busy). The bound costs nothing up front, so `Int.max` behaves
-like the unbounded form, and a bound below 1 is treated as 1.
+`flatMap` maps each value to a *new* publisher and concatenates the results: each inner publisher
+runs to completion before the next starts, so the output keeps the source order and the monad laws
+hold. It is the same bind as `>>-`. Upstream isn't read while an inner publisher runs, which is
+natural backpressure.
+
+Running inner publishers concurrently is a different operation, and not a lawful bind, so it has its
+own names:
+
+| Operator | Inner publishers | Output order |
+|---|---|---|
+| `flatMap` | one at a time | source order |
+| `mergeMap` / `mergeMap(maxConcurrent:)` | concurrently (bounded) | arrival order |
+| `switchMap` / `switchToLatest()` | a new value cancels the running inner | latest only |
+| `exhaustMap` | values are ignored while an inner runs | first wins |
+
+`mergeMap` is Combine's `flatMap`. Its bound costs nothing up front, so `Int.max` behaves like the
+unbounded form, and a bound below 1 is treated as 1. Merging reorders even one-element inners,
+because each runs in its own task: to collapse a `Publisher<Result<T, E>, Never>` into the failure
+channel, use `dematerialize()`, not a flattening. `DeferredStream` has the same `mergeMap`,
+`switchMap` and `exhaustMap`, next to its concat `flatMap`.
 
 ```swift
-[1, 2].publisher                                       // Publisher<Int, Never>
-    .flatMap { n in [n * 10, n * 10 + 1].publisher }   // → 10, 11, 20, 21 (concurrent)
+[1, 2].publisher                                          // Publisher<Int, Never>
+    .flatMap { n in [n * 10, n * 10 + 1].publisher }      // → 10, 11, 20, 21 (in order)
 
 requests.publisher
-    .flatMap(maxPublishers: 1) { req in fetch(req) }   // one inner publisher at a time
+    .mergeMap(maxConcurrent: 4) { req in fetch(req) }     // up to 4 at once, arrival order
 ```
 
 ### switchToLatest — cancel the previous inner
@@ -97,3 +112,10 @@ like `debounce` upstream of `combineLatest`, see <doc:ControllingTiming>.
 - ``Publisher/combineLatest(_:)``
 - ``Publisher/zip(_:)``
 - ``Publisher/switchToLatest()``
+- ``Publisher/flatMap(_:)``
+- ``Publisher/mergeMap(_:)``
+- ``Publisher/mergeMap(maxConcurrent:_:)``
+- ``Publisher/switchMap(_:)``
+- ``Publisher/exhaustMap(_:)``
+- ``Publisher/materialize()``
+- ``Publisher/dematerialize()``

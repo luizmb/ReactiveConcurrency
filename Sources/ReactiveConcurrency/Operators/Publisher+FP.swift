@@ -41,7 +41,7 @@ public extension Publisher {
 //
 // `apply` / `liftA2` / `seqLeft` / `seqRight` are `ap`, derived from the monad: the cartesian
 // product in order (for each left value, every right value), built on the ordered, concat bind
-// (`flatMap(maxPublishers: 1)`). So `<*>` agrees with `>>-` and the applicative laws hold. The right
+// (`flatMap`). So `<*>` agrees with `>>-` and the applicative laws hold. The right
 // publisher is subscribed once per left value. For positional, ZipList-style pairing use `zip`.
 
 public extension Publisher {
@@ -78,7 +78,7 @@ public func applyPublisher<A: Sendable, B: Sendable, E: Error>(
     _ fns: Publisher<@Sendable (A) -> B, E>,
     _ values: Publisher<A, E>
 ) -> Publisher<B, E> {
-    fns.flatMap(maxPublishers: 1) { fn in values.map(fn) }
+    fns.flatMap { fn in values.map(fn) }
 }
 
 /// Combines two publishers with a binary function: for each value of `pa`, in order, every value of
@@ -87,17 +87,17 @@ public func liftA2Publisher<A: Sendable, B: Sendable, C: Sendable, E: Error>(
     _ fn: @escaping @Sendable (A, B) -> C
 ) -> @Sendable (Publisher<A, E>, Publisher<B, E>) -> Publisher<C, E> {
     { @Sendable pa, pb in
-        pa.flatMap(maxPublishers: 1) { a in pb.map { b in fn(a, b) } }
+        pa.flatMap { a in pb.map { b in fn(a, b) } }
     }
 }
 
 // MARK: - Monad
 
 //
-// The FP algebra (`flatMap(_:)` as a free function, `join`, `kleisli`, `>>-`) binds with ordered
-// concat (`flatMap(maxPublishers: 1)`): each inner publisher completes before the next starts, so
-// the result order is deterministic and the monad laws hold. The instance method `flatMap(_:)`
-// keeps Combine's merge semantics (unbounded concurrency, arrival order).
+// Every bind (`flatMap`, instance or curried, `join`, `kleisli`, `>>-`) is ordered concat: each
+// inner publisher completes before the next starts, so the result order is deterministic and the
+// monad laws hold. The concurrent flattenings are named apart: `mergeMap`, `switchMap`,
+// `exhaustMap` (see Publisher+FlatMap.swift).
 
 public extension Publisher {
     /// Curried, free-function form of `flatMap`: lifts `transform` into a function on publishers
@@ -105,19 +105,19 @@ public extension Publisher {
     static func flatMap<T: Sendable>(
         _ transform: @escaping @Sendable (Output) -> Publisher<T, Failure>
     ) -> @Sendable (Publisher<Output, Failure>) -> Publisher<T, Failure> {
-        { @Sendable publisher in publisher.flatMap(maxPublishers: 1, transform) }
+        { @Sendable publisher in publisher.flatMap(transform) }
     }
 
     /// Flattens a publisher of publishers by one level (Monad `join`).
     func join<A: Sendable>() -> Publisher<A, Failure> where Output == Publisher<A, Failure> {
-        flatMap(maxPublishers: 1) { $0 }
+        flatMap { $0 }
     }
 
     /// Free-function form of `join`: flattens `nested` by one level.
     static func join<A: Sendable>(
         _ nested: Publisher<Publisher<A, Failure>, Failure>
     ) -> Publisher<A, Failure> where Output == Publisher<A, Failure> {
-        nested.flatMap(maxPublishers: 1) { $0 }
+        nested.flatMap { $0 }
     }
 
     /// Left-to-right Kleisli composition (`>=>`): composes two publisher-returning functions
@@ -126,7 +126,7 @@ public extension Publisher {
         _ f: @escaping @Sendable (Output) -> Publisher<B, Failure>,
         _ g: @escaping @Sendable (B) -> Publisher<C, Failure>
     ) -> @Sendable (Output) -> Publisher<C, Failure> {
-        { @Sendable a in f(a).flatMap(maxPublishers: 1, g) }
+        { @Sendable a in f(a).flatMap(g) }
     }
 
     /// Right-to-left Kleisli composition (`<=<`): composes two publisher-returning functions,
@@ -135,7 +135,7 @@ public extension Publisher {
         _ g: @escaping @Sendable (Output) -> Publisher<B, Failure>,
         _ f: @escaping @Sendable (X) -> Publisher<Output, Failure>
     ) -> @Sendable (X) -> Publisher<B, Failure> {
-        { @Sendable x in f(x).flatMap(maxPublishers: 1, g) }
+        { @Sendable x in f(x).flatMap(g) }
     }
 }
 

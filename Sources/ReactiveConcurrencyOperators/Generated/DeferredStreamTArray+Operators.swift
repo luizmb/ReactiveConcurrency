@@ -63,3 +63,11 @@ public func <* <A: Sendable, B: Sendable>(
 ) -> ReactiveConcurrencyTransformers.DeferredStreamTArray<A> {
     lhs.seqLeft(rhs)
 }
+
+/// (<|>) :: DeferredStreamTArray a -> DeferredStreamTArray a -> DeferredStreamTArray a
+public func <|> <A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.DeferredStreamTArray<A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.DeferredStreamTArray<A>
+) -> ReactiveConcurrencyTransformers.DeferredStreamTArray<A> {
+    ReactiveConcurrencyTransformers.DeferredStreamTArray<A>.alt(lhs, rhs())
+}

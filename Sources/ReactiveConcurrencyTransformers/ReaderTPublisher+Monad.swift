@@ -13,7 +13,7 @@ extension Reader {
     ) -> Reader<Environment, Publisher<B, F>>
     where Output == Publisher<A, F>, Environment: Sendable {
         Reader<Environment, Publisher<B, F>> { env in
-            self.run(env).flatMap(maxPublishers: 1) { a in fn(a).run(env) }
+            self.run(env).flatMap { a in fn(a).run(env) }
         }
     }
 }

@@ -36,9 +36,11 @@ let pairs = liftA2Publisher { (x: Int, s: String) in (x, s) }(xs, ["a", "b"].pub
 let zipped = xs.zip(["a", "b"].publisher)      // → (1,"a"), (2,"b")   — the "3" is dropped
 ```
 
-The `flatMap(_:)` *method* on ``Publisher`` keeps Combine's semantics: it merges, running inner
-publishers concurrently and emitting in arrival order. `>>-`, the static `Publisher.flatMap(_:)`,
-`join` and `kleisli` are the concat bind.
+`flatMap` on ``Publisher`` is the concat bind everywhere: the method, the static curried
+`Publisher.flatMap(_:)`, `>>-`, `join` and `kleisli` agree. Merging breaks right identity
+(`m >>= pure ≡ m`), since one-element inners run concurrently and can come back reordered, and
+switching or exhausting drops elements, so those are named apart: `mergeMap`, `switchMap`,
+`exhaustMap`.
 
 ``DeferredTask`` holds a single value, so its `apply` is simply sequential: left, then right.
 

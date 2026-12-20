@@ -95,3 +95,11 @@ public func <=< <E: Error, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.DeferredStreamTResult<E, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: DeferredStreamTResult a -> DeferredStreamTResult a -> DeferredStreamTResult a
+public func <|> <E: Error, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.DeferredStreamTResult<E, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.DeferredStreamTResult<E, A>
+) -> ReactiveConcurrencyTransformers.DeferredStreamTResult<E, A> {
+    ReactiveConcurrencyTransformers.DeferredStreamTResult<E, A>.alt(lhs, rhs())
+}

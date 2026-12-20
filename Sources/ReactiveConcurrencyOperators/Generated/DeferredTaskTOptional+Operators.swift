@@ -95,3 +95,11 @@ public func <=< <A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.DeferredTaskTOptional<B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: DeferredTaskTOptional a -> DeferredTaskTOptional a -> DeferredTaskTOptional a
+public func <|> <A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.DeferredTaskTOptional<A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.DeferredTaskTOptional<A>
+) -> ReactiveConcurrencyTransformers.DeferredTaskTOptional<A> {
+    ReactiveConcurrencyTransformers.DeferredTaskTOptional<A>.alt(lhs, rhs())
+}
