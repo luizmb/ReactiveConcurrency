@@ -95,3 +95,11 @@ public func <=< <Failure: Error, W: Monoid, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.PublisherTWriter<Failure, W, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: PublisherTWriter a -> PublisherTWriter a -> PublisherTWriter a
+public func <|> <Failure: Error, W: Monoid, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.PublisherTWriter<Failure, W, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.PublisherTWriter<Failure, W, A>
+) -> ReactiveConcurrencyTransformers.PublisherTWriter<Failure, W, A> {
+    ReactiveConcurrencyTransformers.PublisherTWriter<Failure, W, A>.alt(lhs, rhs())
+}

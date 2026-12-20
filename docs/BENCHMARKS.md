@@ -24,7 +24,7 @@ not the absolutes):
 | `map ×10` | ~0.07 M/s | ~14 µs |
 | `filter` | ~0.18 M/s | ~6 µs |
 | `scan` | ~0.11 M/s | ~9 µs |
-| `flatMap` (1 inner each) | ~0.08 M/s | ~13 µs |
+| `mergeMap` (1 inner each; was `flatMap`) | ~0.08 M/s | ~13 µs |
 | `merge ×4` | ~0.09 M/s | ~11 µs |
 | `zip2` | ~0.08 M/s | ~12 µs |
 | `PassthroughSubject` send+drain | ~0.08 M/s | ~12 µs |

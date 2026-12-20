@@ -7,7 +7,7 @@ import ReactiveConcurrency
 // PublisherTWriter: the WriterT monad transformer over Publisher.
 // Representation: Publisher<Writer<W, A>, F>
 //
-// flatMapT flattens sequentially (flatMap maxPublishers: 1 — lawful ordered bind) and combines
+// flatMapT flattens sequentially (flatMap, the lawful ordered bind) and combines
 // each element's log with the continuation's log INSIDE the effect (w1 <> w2). The previous
 // shape discarded the continuation's log.
 
@@ -17,7 +17,7 @@ extension Publisher {
         _ fn: @escaping @Sendable (Inner) -> Publisher<Writer<W, B>, Failure>
     ) -> Publisher<Writer<W, B>, Failure>
     where Output == Writer<W, Inner> {
-        flatMap(maxPublishers: 1) { w1 in
+        flatMap { w1 in
             fn(w1.value).map { w2 in Writer<W, B>(w2.value, W.combine(w1.log, w2.log)) }
         }
     }

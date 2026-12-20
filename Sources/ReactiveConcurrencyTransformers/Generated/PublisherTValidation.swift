@@ -125,6 +125,116 @@ public extension PublisherTValidation {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension PublisherTValidation {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: Publisher<A, Failure>) -> PublisherTValidation<Failure, E, A> {
+        PublisherTValidation<Failure, E, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> PublisherTValidation<Failure, E, A> {
+        PublisherTValidation<Failure, E, A>(.pure(inner))
+    }
+}
+
+// MARK: - Alternative
+
+public extension PublisherTValidation {
+    /// Choice through the outer layer: all of `lhs`, then all of `rhs` (`Publisher.alt`, concat).
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: PublisherTValidation<Failure, E, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> PublisherTValidation<Failure, E, A>
+    ) -> PublisherTValidation<Failure, E, A> {
+        PublisherTValidation<Failure, E, A>(O.alt(lhs.rawValue, rhs().rawValue))
+    }
+
+    /// The identity of ``alt(_:_:)``: no value.
+    /// empty :: f a
+    static var empty: PublisherTValidation<Failure, E, A> {
+        PublisherTValidation<Failure, E, A>(O.empty())
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension PublisherTValidation {
+    /// Maps both sides of the inner Validation at once, in the same argument order as `Validation.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<E2: Semigroup, B: Sendable>(
+        _ errorFn: @escaping @Sendable (E) -> E2,
+        _ valueFn: @escaping @Sendable (A) -> B
+    ) -> PublisherTValidation<Failure, E2, B> {
+        PublisherTValidation<Failure, E2, B>(rawValue.map { $0.bimap(errorFn, valueFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension PublisherTValidation {
+    /// Pairs the two stacks positionally, element by element (`Publisher.zip`), pairing each two
+    /// inner values; truncates to the shorter side. Unlike `<*>`, which is the cartesian product.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: PublisherTValidation<Failure, E, B>) -> PublisherTValidation<Failure, E, (A, B)> {
+        PublisherTValidation<Failure, E, (A, B)>(rawValue.zip(other.rawValue).map { pair in
+            Validation<E, (A, B)>.zip(pair.0, pair.1)
+        })
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: PublisherTValidation<Failure, E, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> PublisherTValidation<Failure, E, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension PublisherTValidation {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.publisherT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> Publisher<I2, Failure> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension PublisherTValidation {
+    /// Transforms the failure of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapError<E2: Semigroup>(_ fn: @escaping @Sendable (E) -> E2) -> PublisherTValidation<Failure, E2, A> {
+        PublisherTValidation<Failure, E2, A>(rawValue.map { $0.mapError(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension Publisher where Output: ValidationLike, Output.Errors: Semigroup, Output.Value: Sendable {

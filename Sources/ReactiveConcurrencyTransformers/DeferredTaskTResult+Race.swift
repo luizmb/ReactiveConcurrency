@@ -2,27 +2,7 @@
 
 import ReactiveConcurrency
 
-// DeferredTaskTResult: Alternative
-// Type: DeferredTask<Result<A, E>>
-
-// altT :: DeferredTask<Result<A,E>> -> DeferredTask<Result<A,E>> -> DeferredTask<Result<A,E>>
-// Lawful, left-biased Alternative: runs `lhs`; if it is `.success` that value wins and `rhs` is
-// never run. Only when `lhs` is `.failure` is `rhs` run (its result — success or the "last"
-// failure — is returned). Sequential and deterministic, so it is the instance `<|>` maps to.
-// For the concurrent "first success, cancel the loser" behaviour use `raceDeferredTaskResult`.
-/// Left-biased Alternative for the DeferredTask-over-Result stack — lhs wins if .success, else rhs (sequential, lawful; the `<|>` instance).
-func altDeferredTaskResult<A: Sendable, E: Error & Sendable>(
-    _ lhs: DeferredTask<Result<A, E>>,
-    _ rhs: @autoclosure () -> DeferredTask<Result<A, E>>
-) -> DeferredTask<Result<A, E>> {
-    let captured = rhs()
-    return DeferredTask {
-        switch await lhs.run() {
-        case let .success(value): .success(value)
-        case .failure: await captured.run()
-        }
-    }
-}
+// DeferredTaskTResult: race (concurrent choice, not the Alternative; `<|>` is generated)
 
 // raceDeferredTaskResult :: DeferredTask<Result<A,E>> -> DeferredTask<Result<A,E>> -> DeferredTask<Result<A,E>>
 // Runs both tasks concurrently; returns the first `.success` and cancels the loser. If both fail,
@@ -52,14 +32,6 @@ func raceDeferredTaskResult<A: Sendable, E: Error & Sendable>(
 // MARK: - Stack surface
 
 public extension DeferredTaskTResult {
-    /// Left-biased choice (Alternative `<|>`): runs `self`; if it is .success that value wins and
-    /// `other` never runs, otherwise `other` runs. Sequential and lawful.
-    /// - Parameter other: The fallback, built only when needed.
-    /// - Returns: The first .success result, else `other`'s.
-    func alt(_ other: @autoclosure () -> DeferredTaskTResult<E, A>) -> DeferredTaskTResult<E, A> {
-        DeferredTaskTResult(altDeferredTaskResult(rawValue, other().rawValue))
-    }
-
     /// Runs `self` and `other` concurrently: the first .success result wins and the loser is
     /// cancelled. Scheduling-dependent, so NOT a lawful Alternative (not `<|>`).
     /// - Parameter other: The competitor.

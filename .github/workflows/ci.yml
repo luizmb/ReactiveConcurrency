@@ -48,6 +48,9 @@ jobs:
       - name: Lint
         run: mint run swiftlint lint --strict
 
+      - name: Generated transformers are current
+        run: swift Scripts/GenerateTransformers.swift --check
+
       - name: Build
         run: swift build 2>&1
 

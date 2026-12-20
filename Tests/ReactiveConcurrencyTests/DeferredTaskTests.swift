@@ -228,21 +228,21 @@ private enum TestError: Error, Equatable { case err }
     @Test func altOptionalFirstNonNilWins() async {
         let lhs = DeferredTask<Int?> { nil }
         let rhs = DeferredTask<Int?> { 42 }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTOptional.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == 42)
     }
 
     @Test func altOptionalFirstSomeBeatsNil() async {
         let lhs = DeferredTask<Int?> { 7 }
         let rhs = DeferredTask<Int?> { nil }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTOptional.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == 7)
     }
 
     @Test func altOptionalBothNilReturnsNil() async {
         let lhs = DeferredTask<Int?> { nil }
         let rhs = DeferredTask<Int?> { nil }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTOptional.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == nil)
     }
 
@@ -262,7 +262,7 @@ private enum TestError: Error, Equatable { case err }
         nonisolated(unsafe) var rhsRan = false
         let lhs = DeferredTask<Int?> { 1 }
         let rhs = DeferredTask<Int?> { rhsRan = true; return 2 }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTOptional.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == 1)
         #expect(!rhsRan)
     }
@@ -271,7 +271,7 @@ private enum TestError: Error, Equatable { case err }
         nonisolated(unsafe) var ran = false
         let lhs = DeferredTask<Int?> { ran = true; return 1 }
         let rhs = DeferredTask<Int?> { nil }
-        let combined = lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue
+        let combined = DeferredTaskTOptional.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue
         #expect(!ran)
         _ = await combined.run()
         #expect(ran)
@@ -282,21 +282,21 @@ private enum TestError: Error, Equatable { case err }
     @Test func altResultFirstSuccessWins() async {
         let lhs = DeferredTask<Result<Int, TestError>> { .failure(.err) }
         let rhs = DeferredTask<Result<Int, TestError>> { .success(42) }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTResult.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == .success(42))
     }
 
     @Test func altResultSuccessBeatsFailure() async {
         let lhs = DeferredTask<Result<Int, TestError>> { .success(7) }
         let rhs = DeferredTask<Result<Int, TestError>> { .failure(.err) }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTResult.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == .success(7))
     }
 
     @Test func altResultBothFailReturnsLastFailure() async {
         let lhs = DeferredTask<Result<Int, TestError>> { .failure(.err) }
         let rhs = DeferredTask<Result<Int, TestError>> { .failure(.err) }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTResult.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == .failure(.err))
     }
 
@@ -316,7 +316,7 @@ private enum TestError: Error, Equatable { case err }
         nonisolated(unsafe) var rhsRan = false
         let lhs = DeferredTask<Result<Int, TestError>> { .success(7) }
         let rhs = DeferredTask<Result<Int, TestError>> { rhsRan = true; return .success(9) }
-        let result = await lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue.run()
+        let result = await DeferredTaskTResult.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue.run()
         #expect(result == .success(7))
         #expect(!rhsRan)
     }
@@ -325,7 +325,7 @@ private enum TestError: Error, Equatable { case err }
         nonisolated(unsafe) var ran = false
         let lhs = DeferredTask<Result<Int, TestError>> { ran = true; return .success(1) }
         let rhs = DeferredTask<Result<Int, TestError>> { .failure(.err) }
-        let combined = lhs.deferredTaskT.alt(rhs.deferredTaskT).rawValue
+        let combined = DeferredTaskTResult.alt(lhs.deferredTaskT, rhs.deferredTaskT).rawValue
         #expect(!ran)
         _ = await combined.run()
         #expect(ran)

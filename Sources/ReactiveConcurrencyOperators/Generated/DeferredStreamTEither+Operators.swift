@@ -95,3 +95,11 @@ public func <=< <L: Sendable, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.DeferredStreamTEither<L, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: DeferredStreamTEither a -> DeferredStreamTEither a -> DeferredStreamTEither a
+public func <|> <L: Sendable, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.DeferredStreamTEither<L, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.DeferredStreamTEither<L, A>
+) -> ReactiveConcurrencyTransformers.DeferredStreamTEither<L, A> {
+    ReactiveConcurrencyTransformers.DeferredStreamTEither<L, A>.alt(lhs, rhs())
+}

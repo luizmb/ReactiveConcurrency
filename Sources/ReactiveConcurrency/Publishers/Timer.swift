@@ -13,3 +13,21 @@ public extension Publisher {
         DeferredStream { timerSequence(every: interval, clock: clock) }.eraseToPublisher()
     }
 }
+
+public extension Publisher where Failure == Never {
+    /// Emits the clock's current instant once, then finishes.
+    ///
+    /// The clock is read when a subscription starts, not when the publisher is built, so a pipeline
+    /// assembled ahead of time still sees the time it runs at. Each subscription reads it again
+    /// (cold). With ``timer(every:clock:)`` it makes "now, then every interval":
+    ///
+    /// ```swift
+    /// Publisher<ContinuousClock.Instant, Never>.now(clock: clock)
+    ///     .append(.timer(every: .seconds(5), clock: clock))
+    /// ```
+    /// - Parameter clock: The clock to read.
+    /// - Returns: A publisher of one instant, `clock.now` at subscription.
+    static func now<C: Clock & Sendable>(clock: C) -> Publisher<C.Instant, Never> where Output == C.Instant {
+        Publisher { continuation in continuation.yield(clock.now) }
+    }
+}

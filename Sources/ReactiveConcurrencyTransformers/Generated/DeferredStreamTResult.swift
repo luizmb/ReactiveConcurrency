@@ -175,6 +175,148 @@ public extension DeferredStreamTResult {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension DeferredStreamTResult {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: DeferredStream<A>) -> DeferredStreamTResult<E, A> {
+        DeferredStreamTResult<E, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> DeferredStreamTResult<E, A> {
+        DeferredStreamTResult<E, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadError
+
+public extension DeferredStreamTResult {
+    /// The stack failed with `error`.
+    /// throwError :: e -> m a
+    /// - Parameter error: The failure.
+    /// - Returns: The failed stack.
+    static func throwError(_ error: E) -> DeferredStreamTResult<E, A> {
+        DeferredStreamTResult<E, A>(O.pure(.failure(error)))
+    }
+
+    /// Recovers from a failure with another stack; values pass through.
+    /// catchError :: m a -> (e -> m a) -> m a
+    /// - Parameter handler: Builds the stack to run from the failure.
+    /// - Returns: The recovered stack.
+    func catchError(_ handler: @escaping @Sendable (E) -> DeferredStreamTResult<E, A>) -> DeferredStreamTResult<E, A> {
+        DeferredStreamTResult<E, A>(rawValue.flatMap { inner in
+            switch inner {
+            case let .failure(error):
+                handler(error).rawValue
+
+            case .success:
+                O.pure(inner)
+            }
+        })
+    }
+}
+
+// MARK: - Alternative
+
+public extension DeferredStreamTResult {
+    /// Choice. Runs `lhs`; where its Result value failed, runs `rhs` and combines with
+    /// `Result.alt`.
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: DeferredStreamTResult<E, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> DeferredStreamTResult<E, A>
+    ) -> DeferredStreamTResult<E, A> {
+        DeferredStreamTResult<E, A>(lhs.rawValue.flatMap { left in
+            switch left {
+            case .success:
+                O.pure(left)
+
+            default:
+                rhs().rawValue.map { right in I.alt(left, right) }
+            }
+        })
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension DeferredStreamTResult {
+    /// Maps both sides of the inner Result at once, in the same argument order as `Result.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<B: Sendable, E2: Error>(
+        _ valueFn: @escaping @Sendable (A) -> B,
+        _ errorFn: @escaping @Sendable (E) -> E2
+    ) -> DeferredStreamTResult<E2, B> {
+        DeferredStreamTResult<E2, B>(rawValue.map { $0.bimap(valueFn, errorFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension DeferredStreamTResult {
+    /// Pairs the two stacks positionally, element by element (`DeferredStream.zip`), pairing each
+    /// two inner values; truncates to the shorter side. Unlike `<*>`, which is the cartesian
+    /// product.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: DeferredStreamTResult<E, B>) -> DeferredStreamTResult<E, (A, B)> {
+        DeferredStreamTResult<E, (A, B)>(DeferredStream.zip(rawValue, other.rawValue).map { pair in
+            pair.0.flatMap { a in pair.1.map { b in (a, b) } }
+        })
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: DeferredStreamTResult<E, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> DeferredStreamTResult<E, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension DeferredStreamTResult {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.deferredStreamT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> DeferredStream<I2> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension DeferredStreamTResult {
+    /// Transforms the failure of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapError<E2: Error>(_ fn: @escaping @Sendable (E) -> E2) -> DeferredStreamTResult<E2, A> {
+        DeferredStreamTResult<E2, A>(rawValue.map { $0.mapError(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension DeferredStream where Element: ResultLike, Element.Failure: Error, Element.Success: Sendable {

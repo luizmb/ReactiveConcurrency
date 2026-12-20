@@ -6,13 +6,13 @@ import ReactiveConcurrency
 // Type: Publisher<Result<A, E>, F>
 
 // flatMapT: inner .failure short-circuits (emitted as failure); .success(a) proceeds through fn.
-// Sequential (maxPublishers: 1) preserves emission order.
+// Ordered concat (the lawful flatMap) preserves emission order.
 /// Monadic bind for the Publisher-over-Result stack: .failure short-circuits; .success threads through fn.
 func flatMapTPublisherResult<A: Sendable, B: Sendable, E: Error & Sendable, F: Error>(
     _ publisher: Publisher<Result<A, E>, F>,
     _ fn: @escaping @Sendable (A) -> Publisher<Result<B, E>, F>
 ) -> Publisher<Result<B, E>, F> {
-    publisher.flatMap(maxPublishers: 1) { result in
+    publisher.flatMap { result in
         switch result {
         case let .success(a): fn(a)
         case let .failure(e): Publisher<Result<B, E>, F>.just(.failure(e))

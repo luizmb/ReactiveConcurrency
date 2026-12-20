@@ -319,9 +319,9 @@ private func poll(timeoutMs: Int = 2_000, until condition: @Sendable () -> Bool)
 }
 
 @Suite(.timeLimit(.minutes(1))) struct FlatMapTests {
-    @Test func flatMapUnboundedMergesAllInner() async {
+    @Test func mergeMapUnboundedMergesAllInner() async {
         let stream = Publisher<Int, Never>.sequence(1...3)
-            .flatMap { n in Publisher<Int, Never>.sequence([n * 10, n * 10 + 1]) }
+            .mergeMap { n in Publisher<Int, Never>.sequence([n * 10, n * 10 + 1]) }
             ._stream
         var result: [Int] = []
         for await r in stream {
@@ -330,10 +330,10 @@ private func poll(timeoutMs: Int = 2_000, until condition: @Sendable () -> Bool)
         #expect(result.sorted() == [10, 11, 20, 21, 30, 31])
     }
 
-    @Test func flatMapMaxPublishersRunsSequentiallyWhenOne() async {
-        // maxPublishers: 1 serialises inner publishers; output order matches source order
+    @Test func mergeMapMaxConcurrentOneRunsSequentially() async {
+        // maxConcurrent: 1 serialises inner publishers; output order matches source order
         let stream = Publisher<Int, Never>.sequence(1...3)
-            .flatMap(maxPublishers: 1) { n in Publisher<Int, Never>.sequence([n * 10, n * 10 + 1]) }
+            .mergeMap(maxConcurrent: 1) { n in Publisher<Int, Never>.sequence([n * 10, n * 10 + 1]) }
             ._stream
         var result: [Int] = []
         for await r in stream {

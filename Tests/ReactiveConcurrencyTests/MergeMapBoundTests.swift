@@ -3,12 +3,12 @@
 @testable import ReactiveConcurrency
 import Testing
 
-// Regression tests for #44: the bounded flatMap pre-filled one slot per allowed publisher, so a
+// Regression tests for #44: the bounded merge (then `flatMap(maxPublishers:)`) pre-filled one slot per allowed publisher, so a
 // large bound (`.max`) never started and a bound of 0 waited forever for its first slot.
-@Suite(.timeLimit(.minutes(1))) struct FlatMapBoundTests {
+@Suite(.timeLimit(.minutes(1))) struct MergeMapBoundTests {
     private func collected(_ maxPublishers: Int) async -> [Int] {
         await Publisher<Int, Never>.sequence([1, 2, 3])
-            .flatMap(maxPublishers: maxPublishers) { .just($0 * 10) }
+            .mergeMap(maxConcurrent: maxPublishers) { .just($0 * 10) }
             .collect()
             .firstResultTask()
             .run()
@@ -23,7 +23,7 @@ import Testing
 
     @Test func nonPositiveBoundRunsOneInnerAtATimeInSourceOrder() async {
         let result = await Publisher<Int, Never>.sequence(1...3)
-            .flatMap(maxPublishers: 0) { n in Publisher<Int, Never>.sequence([n * 10, n * 10 + 1]) }
+            .mergeMap(maxConcurrent: 0) { n in Publisher<Int, Never>.sequence([n * 10, n * 10 + 1]) }
             .collect()
             .firstResultTask()
             .run()
@@ -34,7 +34,7 @@ import Testing
     func neverRunsMoreInnersThanTheBound(_ maxPublishers: Int) async {
         let counts = Locked((active: 0, peak: 0))
         let result = await Publisher<Int, Never>.sequence(1...8)
-            .flatMap(maxPublishers: maxPublishers) { n in
+            .mergeMap(maxConcurrent: maxPublishers) { n in
                 Publisher<Int, Never> { continuation in
                     counts.withLock { $0.active += 1; $0.peak = max($0.peak, $0.active) }
                     for _ in 0..<50 {
@@ -55,7 +55,7 @@ import Testing
         let started = Locked(0)
         let upstream = PassthroughSubject<Int, Never>()
         let cancellable = upstream.eraseToPublisher()
-            .flatMap(maxPublishers: 1) { _ in
+            .mergeMap(maxConcurrent: 1) { _ in
                 Publisher<Int, Never> { continuation in
                     started.withLock { $0 += 1 }
                     while !continuation.isCancelled {

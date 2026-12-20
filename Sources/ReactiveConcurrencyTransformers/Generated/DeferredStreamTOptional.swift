@@ -175,6 +175,128 @@ public extension DeferredStreamTOptional {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension DeferredStreamTOptional {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: DeferredStream<A>) -> DeferredStreamTOptional<A> {
+        DeferredStreamTOptional<A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> DeferredStreamTOptional<A> {
+        DeferredStreamTOptional<A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadError
+
+public extension DeferredStreamTOptional {
+    /// The failed stack (`nil` inside).
+    /// throwError :: () -> m a
+    /// - Returns: The stack holding `nil`.
+    static func throwError() -> DeferredStreamTOptional<A> {
+        DeferredStreamTOptional<A>(O.pure(nil))
+    }
+
+    /// Recovers from `nil` with another stack; values pass through.
+    /// catchError :: m a -> (() -> m a) -> m a
+    /// - Parameter handler: The stack to run instead of `nil`.
+    /// - Returns: The recovered stack.
+    func catchError(_ handler: @escaping @Sendable () -> DeferredStreamTOptional<A>) -> DeferredStreamTOptional<A> {
+        DeferredStreamTOptional<A>(rawValue.flatMap { inner in
+            switch inner {
+            case .none:
+                handler().rawValue
+
+            case .some:
+                O.pure(inner)
+            }
+        })
+    }
+}
+
+// MARK: - Alternative
+
+public extension DeferredStreamTOptional {
+    /// Choice. Runs `lhs`; where its Optional value failed, runs `rhs` and combines with
+    /// `Optional.alt`.
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: DeferredStreamTOptional<A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> DeferredStreamTOptional<A>
+    ) -> DeferredStreamTOptional<A> {
+        DeferredStreamTOptional<A>(lhs.rawValue.flatMap { left in
+            switch left {
+            case .some:
+                O.pure(left)
+
+            default:
+                rhs().rawValue.map { right in I.alt(left, right) }
+            }
+        })
+    }
+
+    /// The identity of ``alt(_:_:)``: no value.
+    /// empty :: f a
+    static var empty: DeferredStreamTOptional<A> {
+        DeferredStreamTOptional<A>(O.pure(nil))
+    }
+}
+
+// MARK: - Zip
+
+public extension DeferredStreamTOptional {
+    /// Pairs the two stacks positionally, element by element (`DeferredStream.zip`), pairing each
+    /// two inner values; truncates to the shorter side. Unlike `<*>`, which is the cartesian
+    /// product.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: DeferredStreamTOptional<B>) -> DeferredStreamTOptional<(A, B)> {
+        DeferredStreamTOptional<(A, B)>(DeferredStream.zip(rawValue, other.rawValue).map { pair in
+            pair.0.flatMap { a in pair.1.map { b in (a, b) } }
+        })
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: DeferredStreamTOptional<B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> DeferredStreamTOptional<C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension DeferredStreamTOptional {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.deferredStreamT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> DeferredStream<I2> {
+        rawValue.map(nat)
+    }
+}
+
 // MARK: - Lifting
 
 public extension DeferredStream where Element: OptionalLike, Element.Wrapped: Sendable {
