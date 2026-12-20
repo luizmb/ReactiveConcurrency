@@ -55,6 +55,7 @@ Start here:
 - **Tutorials** — [Build your first pipeline](https://ios.lu/ReactiveConcurrency/tutorials/meetreactiveconcurrency), then Search-as-you-type, Typed errors & retry, and Share one upstream.
 - Guides per topic: [Transforming](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/transformingvalues) · [Filtering](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/filteringvalues) · [Combining](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/combiningpublishers) · [Timing](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/controllingtiming) · [Errors](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/handlingerrors) · [Sharing](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/sharingandmulticasting) · [Subjects](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/subjects) · [Consuming](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/consumingpublishers).
 - FP: [Functional Algebra](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/functionalalgebra) and [Monad Transformers](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrency/monadtransformers).
+- Parsing: [ReactiveConcurrencyParsing](https://ios.lu/ReactiveConcurrency/documentation/reactiveconcurrencyparsing) — FP's parsers and printers over streams of bytes or text.
 
 ---
 
@@ -230,6 +231,11 @@ Publisher<C.Instant, Never>.now(clock: ContinuousClock())
 
 // Bridge an existing AsyncStream.
 someAsyncStream.eraseToPublisher()                   // Publisher<Element, Never>
+
+// A center's notifications, cold: observed while subscribed. `Notification` isn't Sendable, so a
+// transform reads what you need off each one; without it you get the bare fact (Void).
+NotificationCenter.default.notifications(named: .userDidLogIn) { $0.userInfo?["id"] as? String }
+NotificationCenter.default.notifications(named: .settingsDidChange)   // Publisher<Void, Never>
 ```
 
 ---

@@ -47,7 +47,7 @@ public extension Publisher {
     ///
     /// Upstream consumption pauses when all slots are taken, providing natural backpressure.
     /// The bound costs nothing up front, so any value (`Int.max` included) starts immediately.
-    /// A bound below 1 is treated as 1, which is ``flatMap(_:)``. Not a lawful bind: outputs come in
+    /// A bound below 1 is treated as 1, which is ``flatMap(_:)-method``. Not a lawful bind: outputs come in
     /// arrival order.
     /// - Parameters:
     ///   - maxConcurrent: The maximum number of inner publishers active at once (at least 1).
@@ -107,7 +107,7 @@ public extension Publisher {
     ///
     /// All inner publishers run concurrently; the first failure (upstream or any inner) seals the
     /// downstream. Not a lawful bind: outputs come in arrival order, so even one-element inners can
-    /// be reordered. For source order, use ``flatMap(_:)``.
+    /// be reordered. For source order, use ``flatMap(_:)-method``.
     /// - Parameter transform: A closure mapping each element to an inner publisher.
     /// - Returns: A publisher that emits the inner outputs in arrival order.
     func mergeMap<T: Sendable>(

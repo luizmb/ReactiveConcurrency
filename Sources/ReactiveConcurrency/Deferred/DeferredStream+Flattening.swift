@@ -6,7 +6,7 @@
 
 public extension DeferredStream {
     /// Maps each element to a stream and merges all of their elements, with unbounded concurrency
-    /// (Rx's `mergeMap`). Elements come in arrival order; for source order, use ``flatMap(_:)``.
+    /// (Rx's `mergeMap`). Elements come in arrival order; for source order, use ``flatMap(_:)->DeferredStream<B>``.
     /// - Parameter transform: Maps each element to an inner stream.
     /// - Returns: The inner streams' elements, merged.
     func mergeMap<B: Sendable>(_ transform: @escaping @Sendable (Element) -> DeferredStream<B>) -> DeferredStream<B> {
@@ -17,7 +17,7 @@ public extension DeferredStream {
 
     /// Maps each element to a stream and merges their elements, running at most `maxConcurrent`
     /// inner streams at once. The upstream waits while all slots are taken. A bound below 1 is
-    /// treated as 1, which is ``flatMap(_:)``.
+    /// treated as 1, which is ``flatMap(_:)->DeferredStream<B>``.
     /// - Parameters:
     ///   - maxConcurrent: The maximum number of inner streams running at once (at least 1).
     ///   - transform: Maps each element to an inner stream.

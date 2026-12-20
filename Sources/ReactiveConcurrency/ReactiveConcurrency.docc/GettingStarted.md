@@ -19,6 +19,8 @@ Then add the products you need:
     .product(name: "ReactiveConcurrencyOperators", package: "ReactiveConcurrency"),
     // optional monad-transformer surface:
     .product(name: "ReactiveConcurrencyTransformers", package: "ReactiveConcurrency"),
+    // optional parsing and printing of byte / text streams with FP's Parser, Printer and Codec:
+    .product(name: "ReactiveConcurrencyParsing", package: "ReactiveConcurrency"),
 ])
 ```
 
@@ -65,4 +67,5 @@ for fully deterministic tests — no `sleep`, no flakiness.
 
 - ``Publisher`` — the core reactive type
 - **ReactiveConcurrencyOperators** — operator syntax for the same surface
-- **ReactiveConcurrencyTransformers** — monad-transformer combinators
+- **ReactiveConcurrencyTransformers** — monad-transformer combinators (<doc:MonadTransformers>)
+- **ReactiveConcurrencyParsing** — `parse(with:)` / `print(with:)` over streams of bytes or text

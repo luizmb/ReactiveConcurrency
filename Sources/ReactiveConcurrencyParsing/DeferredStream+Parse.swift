@@ -4,7 +4,7 @@ import DataStructure
 import ReactiveConcurrency
 
 public extension DeferredStream where Element: Sequence {
-    /// Parses a stream of chunks into a stream of values; see ``Publisher/parse(with:maxBuffered:)``.
+    /// Parses a stream of chunks into a stream of values; see ``Publisher/parse(with:maxBuffered:)-(Parser<Input,E,A>,_)``.
     /// A `DeferredStream` has no failure channel, so the failure that ends the stream arrives as a
     /// last `.failure` element.
     /// - Parameters:
@@ -34,7 +34,7 @@ public extension DeferredStream where Element: Sequence {
 }
 
 public extension DeferredStream {
-    /// Prints each element into a chunk of output; see ``Publisher/print(with:)``. The first element
+    /// Prints each element into a chunk of output; see ``Publisher/print(with:)-(Printer<Chunk,E,Output,V>)``. The first element
     /// the printer refuses ends the stream as a last `.failure` element.
     /// - Parameter printer: Prints one element.
     /// - Returns: The printed chunks, ending with a `.failure` if printing failed.

@@ -67,6 +67,25 @@ let notifications = Publisher<Note, Never> { continuation in
 }
 ```
 
+### NotificationCenter → Publisher
+
+For notifications there's a ready-made bridge. `Notification` isn't `Sendable`, so you pass a
+transform that reads what you need while the observer runs, and only its result is published. The
+observer is registered when a subscription starts and removed when it ends.
+
+```swift
+let refreshes = NotificationCenter.default
+    .notifications(named: .settingsDidChange)           // Publisher<Void, Never>: the bare fact
+    .map { Action.reloadSettings }
+
+let userIDs = center
+    .notifications(named: .userDidLogIn) { note in note.userInfo?["id"] as? String }
+                                                         // Publisher<String?, Never>
+```
+
+It's named apart from Foundation's Combine `publisher(for:object:)`, so the two never clash on
+Apple platforms.
+
 ### AsyncStream / DeferredStream → Publisher
 
 An existing `AsyncStream` bridges with `eraseToPublisher()` (consumed once — it cannot restart). A
@@ -98,6 +117,8 @@ preserve, see <doc:FunctionalAlgebra>.
 ## Topics
 
 ### Symbols
+- ``Foundation/NotificationCenter/notifications(named:object:_:)``
+- ``Foundation/NotificationCenter/notifications(named:object:)``
 - ``Publisher/values``
 - ``Publisher/results``
 - ``Publisher/Continuation``
