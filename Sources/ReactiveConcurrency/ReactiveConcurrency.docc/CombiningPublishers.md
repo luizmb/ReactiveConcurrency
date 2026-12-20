@@ -56,7 +56,8 @@ applicative (`<*>`, `liftA2Publisher`) is the cartesian product instead, consist
 `flatMap` maps each value to a *new* publisher and flattens the results. By default all inner
 publishers run concurrently. Passing `maxPublishers:` bounds how many run at once — `maxPublishers:
 1` makes it strictly sequential, which is the framework's real backpressure lever (upstream
-consumption pauses while all slots are busy).
+consumption pauses while all slots are busy). The bound costs nothing up front, so `Int.max` behaves
+like the unbounded form, and a bound below 1 is treated as 1.
 
 ```swift
 [1, 2].publisher                                       // Publisher<Int, Never>
