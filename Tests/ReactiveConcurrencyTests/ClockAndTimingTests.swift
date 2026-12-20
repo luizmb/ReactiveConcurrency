@@ -87,7 +87,30 @@ private func drainSentValues() async {
         task.cancel()
     }
 
-    @Test func advanceWakesMultipleSleepersInOrder() async {
+    // One advance past both deadlines resumes both sleepers, but each then runs in its own task, so
+    // the order they report in is a race: check the set here, and the order one deadline at a time.
+    @Test func advanceWakesEverySleeperDueByTheTarget() async {
+        let clock = TestClock()
+        let woken = Collector<Int>()
+
+        let t1 = Task {
+            try? await clock.sleep(until: clock.now.advanced(by: .seconds(1)), tolerance: nil)
+            woken.append(1)
+        }
+        let t2 = Task {
+            try? await clock.sleep(until: clock.now.advanced(by: .seconds(2)), tolerance: nil)
+            woken.append(2)
+        }
+
+        await clock.waitForSleepers(count: 2)
+        await clock.advance(by: .seconds(2))
+        await poll { woken.values.count >= 2 }
+
+        #expect(woken.values.sorted() == [1, 2])
+        t1.cancel(); t2.cancel()
+    }
+
+    @Test func sleepersWakeInDeadlineOrder() async {
         let clock = TestClock()
         let order = Collector<Int>()
 
@@ -101,9 +124,12 @@ private func drainSentValues() async {
         }
 
         await clock.waitForSleepers(count: 2)
-        await clock.advance(by: .seconds(2))
-        await poll { order.values.count >= 2 }
+        await clock.advance(by: .seconds(1))
+        await poll { order.values.count >= 1 }
+        #expect(order.values == [1]) // the later sleeper is still asleep
 
+        await clock.advance(by: .seconds(1))
+        await poll { order.values.count >= 2 }
         #expect(order.values == [1, 2])
         t1.cancel(); t2.cancel()
     }
