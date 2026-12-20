@@ -495,6 +495,8 @@ queries.switchMap { query in search(query) }                          // search-
 taps.exhaustMap { _ in submit() }                                      // ignore taps while submitting
 ```
 
+`DeferredStream` has the same four, with the same semantics.
+
 #### `materialize` / `dematerialize` — failures as values
 
 ```swift

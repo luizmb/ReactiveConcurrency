@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interval". (#46)
 - `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` (RxSwift's
   `flatMapFirst`: ignore values while an inner publisher runs) on `Publisher`. (#41)
+- The same `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` on
+  `DeferredStream`, next to its concat `flatMap`.
 - Stream-stack capabilities from FP 4's capability table (#43), generated for every stack:
   running (`ReaderT`: closure `init`, `run`, `callAsFunction`, `contramap`; `StatefulT`: closure
   `init`, `run`, `eval`, `exec`; `WriterT`: `init(_:log:)`, `run()`), `liftOuter` / `liftInner`,
