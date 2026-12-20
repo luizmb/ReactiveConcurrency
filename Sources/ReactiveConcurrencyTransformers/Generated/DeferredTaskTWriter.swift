@@ -175,6 +175,94 @@ public extension DeferredTaskTWriter {
     }
 }
 
+// MARK: - Lifting one layer
+
+public extension DeferredTaskTWriter {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: DeferredTask<A>) -> DeferredTaskTWriter<W, A> {
+        DeferredTaskTWriter<W, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> DeferredTaskTWriter<W, A> {
+        DeferredTaskTWriter<W, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadWriter
+
+public extension DeferredTaskTWriter {
+    /// Pairs each value with the log written alongside it.
+    /// listen :: m a -> m (a, w)
+    /// - Returns: The stack holding the values and their logs.
+    func listen() -> DeferredTaskTWriter<W, (A, W)> {
+        DeferredTaskTWriter<W, (A, W)>(rawValue.map { $0.listen() })
+    }
+
+    /// Transforms the log written alongside each value.
+    /// censor :: (w -> w) -> m a -> m a
+    /// - Parameter fn: Transforms the log.
+    /// - Returns: The stack with the transformed logs.
+    func censor(_ fn: @escaping @Sendable (W) -> W) -> DeferredTaskTWriter<W, A> {
+        DeferredTaskTWriter<W, A>(rawValue.map { $0.censor(fn) })
+    }
+}
+
+public extension DeferredTaskTWriter where A == Void {
+    /// Writes to the log.
+    /// tell :: w -> m ()
+    /// - Parameter log: The entry to append.
+    /// - Returns: The stack that writes `log`.
+    static func tell(_ log: W) -> DeferredTaskTWriter<W, A> {
+        DeferredTaskTWriter<W, A>(.pure(Writer((), log)))
+    }
+}
+
+// MARK: - Zip
+
+public extension DeferredTaskTWriter {
+    /// Pairs the values of two stacks (applicative, left to right).
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: DeferredTaskTWriter<W, B>) -> DeferredTaskTWriter<W, (A, B)> {
+        DeferredTaskTWriter<W, (A, B)>.liftA2 { ($0, $1) }(self, other)
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: DeferredTaskTWriter<W, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> DeferredTaskTWriter<W, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension DeferredTaskTWriter {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.deferredTaskT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> DeferredTask<I2> {
+        rawValue.map(nat)
+    }
+}
+
 // MARK: - Lifting
 
 public extension DeferredTask where Success: WriterLike, Success.Log: Monoid, Success.Value: Sendable {

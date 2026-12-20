@@ -95,3 +95,11 @@ public func <=< <W: Monoid, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.DeferredStreamTWriter<W, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: DeferredStreamTWriter a -> DeferredStreamTWriter a -> DeferredStreamTWriter a
+public func <|> <W: Monoid, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.DeferredStreamTWriter<W, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.DeferredStreamTWriter<W, A>
+) -> ReactiveConcurrencyTransformers.DeferredStreamTWriter<W, A> {
+    ReactiveConcurrencyTransformers.DeferredStreamTWriter<W, A>.alt(lhs, rhs())
+}

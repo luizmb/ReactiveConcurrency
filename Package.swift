@@ -26,6 +26,7 @@ let package = Package(
         .library(name: "ReactiveConcurrency", targets: ["ReactiveConcurrency"]),
         .library(name: "ReactiveConcurrencyOperators", targets: ["ReactiveConcurrencyOperators"]),
         .library(name: "ReactiveConcurrencyTransformers", targets: ["ReactiveConcurrencyTransformers"]),
+        .library(name: "ReactiveConcurrencyParsing", targets: ["ReactiveConcurrencyParsing"]),
     ],
     dependencies: dependencies,
     targets: [
@@ -49,6 +50,22 @@ let package = Package(
             name: "ReactiveConcurrencyTransformers",
             dependencies: [
                 "ReactiveConcurrency",
+                .product(name: "CoreFP", package: "FP"),
+                .product(name: "DataStructure", package: "FP"),
+            ]
+        ),
+        .target(
+            name: "ReactiveConcurrencyParsing",
+            dependencies: [
+                "ReactiveConcurrency",
+                .product(name: "DataStructure", package: "FP"),
+            ]
+        ),
+        .testTarget(
+            name: "ReactiveConcurrencyParsingTests",
+            dependencies: [
+                "ReactiveConcurrency",
+                "ReactiveConcurrencyParsing",
                 .product(name: "CoreFP", package: "FP"),
                 .product(name: "DataStructure", package: "FP"),
             ]

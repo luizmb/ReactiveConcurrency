@@ -63,3 +63,11 @@ public func <* <Failure: Error, E: Semigroup, A: Sendable, B: Sendable>(
 ) -> ReactiveConcurrencyTransformers.PublisherTValidation<Failure, E, A> {
     lhs.seqLeft(rhs)
 }
+
+/// (<|>) :: PublisherTValidation a -> PublisherTValidation a -> PublisherTValidation a
+public func <|> <Failure: Error, E: Semigroup, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.PublisherTValidation<Failure, E, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.PublisherTValidation<Failure, E, A>
+) -> ReactiveConcurrencyTransformers.PublisherTValidation<Failure, E, A> {
+    ReactiveConcurrencyTransformers.PublisherTValidation<Failure, E, A>.alt(lhs, rhs())
+}

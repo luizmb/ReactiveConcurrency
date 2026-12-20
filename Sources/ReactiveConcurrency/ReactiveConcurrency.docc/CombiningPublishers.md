@@ -71,7 +71,8 @@ own names:
 `mergeMap` is Combine's `flatMap`. Its bound costs nothing up front, so `Int.max` behaves like the
 unbounded form, and a bound below 1 is treated as 1. Merging reorders even one-element inners,
 because each runs in its own task: to collapse a `Publisher<Result<T, E>, Never>` into the failure
-channel, use `dematerialize()`, not a flattening.
+channel, use `dematerialize()`, not a flattening. `DeferredStream` has the same `mergeMap`,
+`switchMap` and `exhaustMap`, next to its concat `flatMap`.
 
 ```swift
 [1, 2].publisher                                          // Publisher<Int, Never>

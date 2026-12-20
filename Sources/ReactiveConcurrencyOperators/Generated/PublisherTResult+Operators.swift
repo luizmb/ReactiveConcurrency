@@ -95,3 +95,11 @@ public func <=< <Failure: Error, E: Error, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.PublisherTResult<Failure, E, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: PublisherTResult a -> PublisherTResult a -> PublisherTResult a
+public func <|> <Failure: Error, E: Error, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.PublisherTResult<Failure, E, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.PublisherTResult<Failure, E, A>
+) -> ReactiveConcurrencyTransformers.PublisherTResult<Failure, E, A> {
+    ReactiveConcurrencyTransformers.PublisherTResult<Failure, E, A>.alt(lhs, rhs())
+}

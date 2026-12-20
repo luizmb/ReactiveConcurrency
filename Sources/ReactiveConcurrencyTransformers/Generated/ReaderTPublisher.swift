@@ -175,6 +175,211 @@ public extension ReaderTPublisher where Env: Sendable {
     }
 }
 
+// MARK: - Running
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Wraps a function of the environment.
+    /// - Parameter fn: Computes the inner layer from the environment.
+    init(_ fn: @escaping @Sendable (Env) -> I) {
+        self.init(Reader(fn))
+    }
+
+    /// Runs the stack against an environment.
+    /// runReaderT :: ReaderT r m a -> r -> m a
+    /// - Parameter env: The environment.
+    /// - Returns: The inner layer.
+    func run(_ env: Env) -> I {
+        rawValue.run(env)
+    }
+
+    /// Runs the stack against an environment, same as ``run(_:)``.
+    /// - Parameter env: The environment.
+    /// - Returns: The inner layer.
+    func callAsFunction(_ env: Env) -> I {
+        run(env)
+    }
+
+    /// Adapts the stack to a larger environment by extracting this one from it first.
+    /// withReaderT :: (r' -> r) -> ReaderT r m a -> ReaderT r' m a
+    /// - Parameter fn: Extracts `Env` from a `GlobalEnv`.
+    /// - Returns: The stack running against `GlobalEnv`.
+    func contramap<GlobalEnv: Sendable>(
+        _ fn: @escaping @Sendable (GlobalEnv) -> Env
+    ) -> ReaderTPublisher<GlobalEnv, E, A> {
+        ReaderTPublisher<GlobalEnv, E, A>(rawValue.contramap(fn))
+    }
+
+    /// Curried, point-free form of ``contramap(_:)``.
+    /// withReaderT :: (r' -> r) -> ReaderT r m a -> ReaderT r' m a
+    /// - Parameter fn: Extracts `Env` from a `GlobalEnv`.
+    /// - Returns: A function adapting a stack to `GlobalEnv`.
+    static func contramap<GlobalEnv: Sendable>(
+        _ fn: @escaping @Sendable (GlobalEnv) -> Env
+    ) -> @Sendable (ReaderTPublisher<Env, E, A>) -> ReaderTPublisher<GlobalEnv, E, A> {
+        { $0.contramap(fn) }
+    }
+}
+
+// MARK: - Lifting one layer
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Lifts the outer layer around a plain value, filling the inner layer with `pure`.
+    /// lift :: m a -> t m a  (when the outer layer is the base monad)
+    /// - Parameter outer: The outer layer around a value.
+    /// - Returns: The stack.
+    static func liftOuter(_ outer: Reader<Env, A>) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A>(outer.map { I.pure($0) })
+    }
+
+    /// Lifts the inner layer, filling the outer layer with `pure`.
+    /// lift :: m a -> t m a  (when the inner layer is the base monad)
+    /// - Parameter inner: The inner layer.
+    /// - Returns: The stack.
+    static func liftInner(_ inner: I) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A>(.pure(inner))
+    }
+}
+
+// MARK: - MonadReader
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Reads a value from the environment.
+    /// asks :: (r -> a) -> m a
+    /// - Parameter fn: Projects the value from the environment.
+    /// - Returns: The stack holding the projected value.
+    static func asks(_ fn: @escaping @Sendable (Env) -> A) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A> { I.pure(fn($0)) }
+    }
+
+    /// Runs the stack against a modified environment.
+    /// local :: (r -> r) -> m a -> m a
+    /// - Parameter fn: Transforms the environment before this stack sees it.
+    /// - Returns: The stack running against the transformed environment.
+    func local(_ fn: @escaping @Sendable (Env) -> Env) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A>(rawValue.local(fn))
+    }
+}
+
+public extension ReaderTPublisher where Env: Sendable, A == Env {
+    /// The environment itself.
+    /// ask :: m r
+    static var ask: ReaderTPublisher<Env, E, A> {
+        asks { $0 }
+    }
+}
+
+// MARK: - MonadError
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// The stack failed with `error`, whatever the environment.
+    /// throwError :: e -> m a
+    /// - Parameter error: The failure.
+    /// - Returns: The failed stack.
+    static func throwError(_ error: E) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A> { _ in .fail(error) }
+    }
+
+    /// Recovers from a failure with another stack, run against the same environment;
+    /// values pass through.
+    /// catchError :: m a -> (e -> m a) -> m a
+    /// - Parameter handler: Builds the stack to run from the failure.
+    /// - Returns: The recovered stack.
+    func catchError(_ handler: @escaping @Sendable (E) -> ReaderTPublisher<Env, E, A>) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A> { env in run(env).catch { handler($0).run(env) } }
+    }
+}
+
+// MARK: - Alternative
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Choice through the inner layer: runs both and combines them with `Publisher.alt`.
+    /// (<|>) :: f a -> f a -> f a
+    /// - Parameters:
+    ///   - lhs: The first choice.
+    ///   - rhs: The fallback, built only when needed.
+    /// - Returns: The combined stack.
+    static func alt(
+        _ lhs: ReaderTPublisher<Env, E, A>,
+        _ rhs: @autoclosure @escaping @Sendable () -> ReaderTPublisher<Env, E, A>
+    ) -> ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A>(lhs.rawValue.flatMap { left in
+            rhs().rawValue.map { right in I.alt(left, right) }
+        })
+    }
+
+    /// The identity of ``alt(_:_:)``: no value.
+    /// empty :: f a
+    static var empty: ReaderTPublisher<Env, E, A> {
+        ReaderTPublisher<Env, E, A>(O.pure(I.empty()))
+    }
+}
+
+// MARK: - Bifunctor
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Maps both sides of the inner Publisher at once, in the same argument order as `Publisher.bimap`.
+    /// bimap :: (a -> b) -> (c -> d) -> t a c -> t b d
+    func bimap<B: Sendable, E2: Error>(
+        _ valueFn: @escaping @Sendable (A) -> B,
+        _ errorFn: @escaping @Sendable (E) -> E2
+    ) -> ReaderTPublisher<Env, E2, B> {
+        ReaderTPublisher<Env, E2, B>(rawValue.map { $0.map(valueFn).mapError(errorFn) })
+    }
+}
+
+// MARK: - Zip
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Pairs the inner streams positionally, element by element (`Publisher.zip`), truncating to
+    /// the shorter side; the outer layers combine as in `<*>`. Unlike `<*>`, which takes the
+    /// cartesian product of the streams.
+    /// zip :: f a -> f b -> f (a, b)
+    /// - Parameter other: The second stack.
+    /// - Returns: The stack holding both values.
+    func zip<B: Sendable>(_ other: ReaderTPublisher<Env, E, B>) -> ReaderTPublisher<Env, E, (A, B)> {
+        ReaderTPublisher<Env, E, (A, B)> { env in run(env).zip(other.run(env)) }
+    }
+
+    /// Combines the values of two stacks with `fn`, paired as ``zip(_:)`` pairs them.
+    /// zipWith :: (a -> b -> c) -> f a -> f b -> f c
+    /// - Parameters:
+    ///   - other: The second stack.
+    ///   - fn: Combines the two values.
+    /// - Returns: The stack holding the combined values.
+    func zipWith<B: Sendable, C: Sendable>(
+        _ other: ReaderTPublisher<Env, E, B>,
+        _ fn: @escaping @Sendable (A, B) -> C
+    ) -> ReaderTPublisher<Env, E, C> {
+        zip(other).map { pair in fn(pair.0, pair.1) }
+    }
+}
+
+// MARK: - MFunctor
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Changes the inner layer with `nat` and keeps the outer one. `nat` should be a natural
+    /// transformation (it changes the layer, not the value inside it). Lift the result into the
+    /// stack of the new layers with its lifting property (`.readerT`).
+    /// hoist :: (forall a. m a -> n a) -> t m b -> t n b
+    /// - Parameter nat: Turns the inner layer into another one.
+    /// - Returns: The nested value with the new inner layer.
+    func hoistInner<I2: Sendable>(_ nat: @escaping @Sendable (I) -> I2) -> Reader<Env, I2> {
+        rawValue.map(nat)
+    }
+}
+
+// MARK: - Error side
+
+public extension ReaderTPublisher where Env: Sendable {
+    /// Transforms the failure of the inner layer, leaving values alone.
+    /// withExceptT :: (e -> e') -> t e a -> t e' a
+    /// - Parameter fn: Transforms the failure.
+    /// - Returns: The stack with the transformed failure.
+    func mapError<E2: Error>(_ fn: @escaping @Sendable (E) -> E2) -> ReaderTPublisher<Env, E2, A> {
+        ReaderTPublisher<Env, E2, A>(rawValue.map { $0.mapError(fn) })
+    }
+}
+
 // MARK: - Lifting
 
 public extension Reader where Output: PublisherLike, Output.Failure: Error, Output.Output: Sendable, Environment: Sendable {
