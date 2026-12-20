@@ -7,13 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- `NotificationCenter.notifications(named:object:_:)`: a center's notifications as a cold
-  `Publisher`, of what a transform reads off each one (`Notification` is not `Sendable`, so it never
-  leaves the observer), and `notifications(named:object:)` for the bare fact. The observer is
-  registered when a subscription starts and removed when it ends. Named apart from Foundation's
-  Combine `publisher(for:object:)` on Apple platforms.
-
 ### Changed
 - **BREAKING**: FP dependency bumped to 4.0.0. The stacks follow FP 4's naming standard: the
   `ReaderT` stacks' `rawValue` runs with `run(_:)` (was `runReader(_:)`), the `StatefulT` stacks'
@@ -26,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bound kept a core busy after cancellation: it pre-filled one slot per allowed publisher. It now
   counts the running inner publishers, which costs O(1) for any bound; a bound below 1 is treated
   as 1 (it used to hang, or trap when negative). (#44)
+
+## [2.1.0] - 2026-10-21
+
+### Added
+- `NotificationCenter.notifications(named:object:_:)`: a center's notifications as a cold
+  `Publisher`, of what a transform reads off each one (`Notification` is not `Sendable`, so it never
+  leaves the observer), and `notifications(named:object:)` for the bare fact. The observer is
+  registered when a subscription starts and removed when it ends. Named apart from Foundation's
+  Combine `publisher(for:object:)` on Apple platforms.
 
 ## [2.0.0] - 2026-10-16
 
