@@ -39,7 +39,7 @@ import Testing
             }
         }
         let mapped = s.statefulT.map { $0 + 100 }
-        let (stream, finalState) = mapped.rawValue.runStateful(7)
+        let (stream, finalState) = mapped.rawValue.run(7)
         var results: [Int] = []
         for await value in stream {
             results.append(value)

@@ -2,7 +2,7 @@
 import PackageDescription
 
 var dependencies: [Package.Dependency] = [
-    .package(url: "https://github.com/luizmb/FP.git", from: "3.0.0"),
+    .package(url: "https://github.com/luizmb/FP.git", from: "4.0.0"),
     .package(url: "https://github.com/luizmb/Hourglass.git", from: "1.0.1"),
 ]
 
@@ -26,6 +26,7 @@ let package = Package(
         .library(name: "ReactiveConcurrency", targets: ["ReactiveConcurrency"]),
         .library(name: "ReactiveConcurrencyOperators", targets: ["ReactiveConcurrencyOperators"]),
         .library(name: "ReactiveConcurrencyTransformers", targets: ["ReactiveConcurrencyTransformers"]),
+        .library(name: "ReactiveConcurrencyParsing", targets: ["ReactiveConcurrencyParsing"]),
     ],
     dependencies: dependencies,
     targets: [
@@ -49,6 +50,22 @@ let package = Package(
             name: "ReactiveConcurrencyTransformers",
             dependencies: [
                 "ReactiveConcurrency",
+                .product(name: "CoreFP", package: "FP"),
+                .product(name: "DataStructure", package: "FP"),
+            ]
+        ),
+        .target(
+            name: "ReactiveConcurrencyParsing",
+            dependencies: [
+                "ReactiveConcurrency",
+                .product(name: "DataStructure", package: "FP"),
+            ]
+        ),
+        .testTarget(
+            name: "ReactiveConcurrencyParsingTests",
+            dependencies: [
+                "ReactiveConcurrency",
+                "ReactiveConcurrencyParsing",
                 .product(name: "CoreFP", package: "FP"),
                 .product(name: "DataStructure", package: "FP"),
             ]

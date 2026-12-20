@@ -13,7 +13,7 @@ extension Reader {
     ) -> Reader<Environment, DeferredTask<B>>
     where Output == DeferredTask<A>, Environment: Sendable {
         Reader<Environment, DeferredTask<B>> { env in
-            self.runReader(env).flatMap { a in fn(a).runReader(env) }
+            self.run(env).flatMap { a in fn(a).run(env) }
         }
     }
 }

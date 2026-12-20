@@ -10,7 +10,7 @@ transformers between its three **effects** and the FP `DataStructure` types (`Ei
 `Optional`, `Array`, `Validation`, `Reader`, `Writer`, `Stateful`), in the `ReactiveConcurrencyTransformers`
 product, with symbolic operators in `ReactiveConcurrencyOperators`.
 
-The model is FP 3's: every stack is its own struct named `OuterTInner`, wrapping the whole nested
+The model is FP's: every stack is its own struct named `OuterTInner`, wrapping the whole nested
 value. `DeferredTaskTResult<E, A>` wraps `DeferredTask<Result<A, E>>`, `ReaderTPublisher<Env, E, A>`
 wraps `Reader<Env, Publisher<A, E>>`. A plain `DeferredTask<Result<A, E>>` is just a `DeferredTask`
 (its operators are the `DeferredTask` ones); the stack behaviour only exists once you wrap it.
@@ -28,8 +28,8 @@ let name = user.deferredTaskT
 Every stack has `rawValue`, `init(_:)` / `init(rawValue:)`, `map` / `fmap`, `pure`, `apply`,
 `liftA2`, `seqRight`, `seqLeft`, and on monad stacks `flatMap`, `bind`, `kleisli` / `kleisliBack`.
 The operators are the usual ones on the stack type: `<£>`, `<&>`, `£>`, `<£`, `<*>`, `*>`, `<*`, and
-on monad stacks `>>-`, `-<<`, `>=>`, `<=<`. Lifting properties: `.deferredTaskT`, `.deferredStreamT`,
-`.publisherT`, `.readerT`, `.statefulT`. Each stack also has an escape hatch over the whole nested
+on monad stacks `>>-`, `-<<`, `>=>`, `<=<`, and `<|>` where the stack is Alternative. Lifting
+properties: `.deferredTaskT`, `.deferredStreamT`, `.publisherT`, `.readerT`, `.statefulT`, `.writerT`. Each stack also has an escape hatch over the whole nested
 value, named as in Haskell (`mapExceptT`, `mapMaybeT`, `mapWriterT`, `mapReaderT`, `mapStateT`,
 `mapPublisherT`, `mapDeferredStreamT`, `mapDeferredTaskT`).
 
@@ -53,14 +53,51 @@ the `TransformerLawTests` (left/right identity, associativity, `>=>`/`<=<` consi
 | Effect-outer, Validation-inner | `…TValidation` | ✓ | ✓ (accumulates) | — |
 | **Reader-outer, effect-inner** | `ReaderT{DeferredTask, DeferredStream, Publisher}` | ✓ | ✓ | ✓ |
 | Stateful-outer, effect-inner | `StatefulT{DeferredTask, DeferredStream, Publisher}` | ✓ | ✓ | — |
+| Writer-outer, effect-inner | `WriterT{DeferredTask, DeferredStream, Publisher}` | ✓ | ✓ (combines logs) | — |
+| Effect-outer, Stateful-inner | `{DeferredTask, DeferredStream, Publisher}TStateful` | ✓ | ✓ (threads state per pair) | — |
 
-`DeferredTaskTOptional` and `DeferredTaskTResult` also have a lawful, left-biased `Alternative`
-(`alt` / `<|>`) and a concurrent `race`. `PublisherTOptional` / `PublisherTResult` have `zipAlt`, a
-positional element-wise choice that is not a lawful Alternative (no `<|>`).
+`DeferredTaskTOptional` and `DeferredTaskTResult` also have a concurrent `race`, and
+`PublisherTOptional` / `PublisherTResult` a `zipAlt` (positional element-wise choice). Neither is a
+lawful Alternative, so neither is `<|>`.
+
+## Capabilities
+
+Past functor, applicative and monad, what a stack offers comes from one table, the same one FP's
+generator uses for its own stacks: facts about each layer, and one composition rule per capability.
+`docs/transformer-coverage.md` lists every stack, and CI checks that the generated code matches it.
+
+| Capability | Members | Stacks |
+|---|---|---|
+| Running | closure `init`, `run` (`eval`, `exec` for state), `callAsFunction` / `contramap` for Reader | Reader-, Stateful- and Writer-outer |
+| MonadTrans | `liftOuter`, `liftInner` | every stack |
+| MFunctor | `hoistInner` (returns the nested value; re-lift with its property) | every stack |
+| MonadReader | `ask`, `asks`, `local` | Reader-outer |
+| MonadState | `get`, `gets`, `put`, `modify`, `state` | Stateful-outer |
+| MonadWriter | `tell`, `listen`, `censor` | `…TWriter` (monad stacks) |
+| MonadError | `throwError`, `catchError` | monad stacks over `Result`, `Either`, `Optional`, and `ReaderTPublisher` |
+| Error side | `mapError` (`mapLeft` for `Either`) | stacks over `Result`, `Validation`, `Either`, `Publisher` |
+| Bifunctor | `bimap`, in the inner type's argument order | stacks over `Result`, `Either`, `Validation`, `Publisher` |
+| Alternative | static `alt`, `<|>`, and `empty` where the chosen layer has one | see below |
+| Zip | `zip`, `zipWith` | every stack |
+
+**Alternative** goes through the inner layer on monad stacks (MaybeT / ExceptT style: where the left
+value failed, the right side runs; on a stream this happens per element) and on Reader / Stateful
+outers; otherwise through an Alternative outer layer, which for `Publisher` and `DeferredStream` is
+concatenation (all of the left, then all of the right), the `<|>` that agrees with the concat bind.
+
+**Zip** on a stack with a stream layer pairs that stream positionally, like `Publisher.zip`, and
+truncates to the shorter side. That is different from `<*>`, which is the cartesian product:
+
+```swift
+let lhs = DeferredStreamTOptional(xs)   // 1, 2
+let rhs = DeferredStreamTOptional(ys)   // 10, 20
+lhs.zipWith(rhs, +)                     // 11, 22
+DeferredStreamTOptional.liftA2(+)(lhs, rhs)   // 11, 21, 12, 22
+```
 
 ## Why some stacks have no monad
 
-RC follows FP 3 and takes Haskell as the source of truth:
+RC follows FP and takes Haskell as the source of truth:
 
 - **`Array` inside an effect is `ListT` done wrong.** `DeferredTask<[A]>` has no lawful monad unless
   the effect is commutative, so `…TArray` is applicative-only (like Haskell's `Compose`).
@@ -79,10 +116,15 @@ And why some directions are absent:
   cannot synchronously extract an *async* result to drive the outer structure's `flatMap`, so no
   lawful `Monad` exists — only Functor/Applicative, which the effect-outer direction already covers.
 
-- **Writer-outer / effect-inner** (`Writer<W, DeferredTask<A>>`) is **not provided**: with the log
-  *outside* the effect, `bind` cannot observe the continuation's log without running the effect. RC
-  instead uses **effect-outer** `…TWriter` (`DeferredTask<Writer<W, A>>`), where `bind` combines
-  `w1 <> w2` inside the effect — the lawful shape.
+- **Writer-outer / effect-inner** (`Writer<W, DeferredTask<A>>`) is **applicative-only**: with the
+  log *outside* the effect, `bind` cannot observe the continuation's log without running the effect.
+  `WriterT…` suits a log known up front (`<*>` combines the logs); for logs written as the effect
+  runs, use **effect-outer** `…TWriter` (`DeferredTask<Writer<W, A>>`), where `bind` combines
+  `w1 <> w2` inside the effect — the lawful monad.
+
+- **Effect-outer / Stateful-inner** (`Publisher<Stateful<S, A>, F>`, a stream of state transitions)
+  is **applicative-only**: which transition runs next would depend on an effect's result. `<*>` pairs
+  the transitions and threads the state left to right through each pair.
 
 - **Effect-outer / Reader-inner** (`DeferredTask<Reader<Env, A>>`) is **not provided**: use
   `ReaderT…` instead, which defers the effect until the environment is supplied.

@@ -95,3 +95,11 @@ public func <=< <Env: Sendable, E: Error, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.ReaderTPublisher<Env, E, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: ReaderTPublisher a -> ReaderTPublisher a -> ReaderTPublisher a
+public func <|> <Env: Sendable, E: Error, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.ReaderTPublisher<Env, E, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.ReaderTPublisher<Env, E, A>
+) -> ReactiveConcurrencyTransformers.ReaderTPublisher<Env, E, A> {
+    ReactiveConcurrencyTransformers.ReaderTPublisher<Env, E, A>.alt(lhs, rhs())
+}

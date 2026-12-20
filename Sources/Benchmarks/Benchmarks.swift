@@ -217,9 +217,17 @@ enum Benchmarks {
     }
 
     static func concurrentBenchmarks() async {
-        await bench("flatMap (1 inner each)", n: 100_000) { n in
+        await bench("flatMap, concat (1 inner each)", n: 100_000) { n in
             var sum = 0
             let p = Publisher<Int, Never>.sequence(0..<n).flatMap { Publisher<Int, Never>.just($0 &+ 1) }
+            for await v in p.values {
+                sum &+= v
+            }
+            return sum
+        }
+        await bench("mergeMap (1 inner each)", n: 100_000) { n in
+            var sum = 0
+            let p = Publisher<Int, Never>.sequence(0..<n).mergeMap { Publisher<Int, Never>.just($0 &+ 1) }
             for await v in p.values {
                 sum &+= v
             }

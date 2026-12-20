@@ -43,7 +43,7 @@ This library follows strict, Haskell-inspired functional programming. See the RE
 
 ## Transformer stacks
 
-The monad-transformer stacks follow FP 3's model: each stack is its own struct named
+The monad-transformer stacks follow FP's model: each stack is its own struct named
 `OuterTInner` (`DeferredTaskTResult`, `ReaderTPublisher`, …) wrapping the whole nested value, with
 `map` / `pure` / `apply` / `liftA2` / `seqRight` / `seqLeft` and, on lawful monads, `flatMap` /
 `bind` / `kleisli` / `kleisliBack`. The operators live in `ReactiveConcurrencyOperators` and are
@@ -54,7 +54,13 @@ defined on the stack type only: never add operator overloads on nested shapes
   `Sources/ReactiveConcurrencyTransformers/Generated/` (structs) and
   `Sources/ReactiveConcurrencyOperators/Generated/` (operators). Never hand-edit generated files:
   change the generator, or add a `Stack(.outer, .inner, kind)` line to its `inventory`, rerun it,
-  and commit script and output together.
+  and commit script and output together. CI runs `swift Scripts/GenerateTransformers.swift --check`,
+  which fails when the checked-in output differs from what the generator produces.
+- **Capabilities come from the table.** Running, lifting, `hoistInner`, the mtl operations,
+  `throwError` / `catchError`, `mapError`, `bimap`, `<|>` and `zip` are emitted from per-layer facts
+  and one rule per capability, the same table FP's generator uses (`LayerFacts`, `Capability`,
+  `Stack.composes`). To change what a stack gets, change a fact or a rule, not a single stack.
+  `docs/transformer-coverage.md` is generated from the table.
 - **Implementation.** The structs delegate `map` / `flatMap` (and, on applicative-only stacks,
   `apply` / `liftA2`) to the internal nested-type functions in `ReactiveConcurrencyTransformers`
   (`mapTDeferredTaskResult`, `flatMapTPublisherEither`, …). Keep those `internal`.
@@ -62,7 +68,7 @@ defined on the stack type only: never add operator overloads on nested shapes
   of truth): `Array` inside an effect (`ListT`), `Validation`, and `Stateful` outside an effect are
   applicative-only. A monad stack's applicative is derived from its bind (`ap`), so `<*>` always
   agrees with `>>-`; the generator does this, don't write a separate `apply`.
-- **Hand-written extras** (like `alt` / `race` on `DeferredTaskTOptional`) go in non-generated
+- **Hand-written extras** (like `race` on `DeferredTaskTOptional`, or `zipAlt`) go in non-generated
   files next to the stack's internal functions, with their operators in a non-generated file of
   the operators module.
 

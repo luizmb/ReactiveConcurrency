@@ -109,6 +109,43 @@ private func drainSentValues() async {
     }
 }
 
+// MARK: - Now publisher
+
+@Suite(.timeLimit(.minutes(1))) struct NowPublisherTests {
+    private func first(_ publisher: Publisher<TestClock.Instant, Never>) async -> [TestClock.Instant] {
+        await publisher.collect().firstResultTask().run().map { $0.get() } ?? []
+    }
+
+    @Test func readsTheClockAtSubscriptionNotWhenBuilt() async {
+        let clock = TestClock()
+        let now = Publisher<TestClock.Instant, Never>.now(clock: clock) // built at 0s
+        await clock.advance(by: .seconds(3))
+        #expect(await first(now) == [TestClock.Instant(offset: .seconds(3))])
+    }
+
+    @Test func eachSubscriptionReadsAgain() async {
+        let clock = TestClock()
+        let now = Publisher<TestClock.Instant, Never>.now(clock: clock)
+        #expect(await first(now) == [TestClock.Instant(offset: .zero)])
+        await clock.advance(by: .seconds(2))
+        #expect(await first(now) == [TestClock.Instant(offset: .seconds(2))])
+    }
+
+    @Test func nowThenEveryInterval() async {
+        let clock = TestClock()
+        let values = Collector<TestClock.Instant>()
+        let sub = Publisher<TestClock.Instant, Never>.now(clock: clock)
+            .append(.timer(every: .seconds(1), clock: clock))
+            .sink { values.append($0) }
+        await poll { values.values.count >= 1 }
+        await clock.waitForSleepers()
+        await clock.advance(by: .seconds(1))
+        await poll { values.values.count >= 2 }
+        #expect(values.values.map(\.offset) == [.zero, .seconds(1)])
+        sub.cancel()
+    }
+}
+
 // MARK: - Timer publisher
 
 @Suite(.timeLimit(.minutes(1))) struct TimerPublisherTests {

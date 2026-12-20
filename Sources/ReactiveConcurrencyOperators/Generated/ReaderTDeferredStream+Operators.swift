@@ -95,3 +95,11 @@ public func <=< <Env: Sendable, A0, A: Sendable, B: Sendable>(
 ) -> @Sendable (A0) -> ReactiveConcurrencyTransformers.ReaderTDeferredStream<Env, B> {
     fn1 >=> fn2
 }
+
+/// (<|>) :: ReaderTDeferredStream a -> ReaderTDeferredStream a -> ReaderTDeferredStream a
+public func <|> <Env: Sendable, A: Sendable>(
+    _ lhs: ReactiveConcurrencyTransformers.ReaderTDeferredStream<Env, A>,
+    _ rhs: @autoclosure @escaping @Sendable () -> ReactiveConcurrencyTransformers.ReaderTDeferredStream<Env, A>
+) -> ReactiveConcurrencyTransformers.ReaderTDeferredStream<Env, A> {
+    ReactiveConcurrencyTransformers.ReaderTDeferredStream<Env, A>.alt(lhs, rhs())
+}
