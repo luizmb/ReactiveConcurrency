@@ -223,8 +223,10 @@ Publisher<Data, NetworkError>.future {              // async throws(NetworkError
     try await fetch()
 }
 
-// A repeating timer (values are clock instants).
+// A repeating timer (values are clock instants). The first tick comes after one interval,
+// or at once with `firstTick: .immediately`.
 Publisher<C.Instant, Never>.timer(every: .seconds(1), clock: ContinuousClock())
+Publisher<C.Instant, Never>.timer(every: .seconds(1), clock: ContinuousClock(), firstTick: .immediately)
 
 // The clock's current instant, read at subscription (not when the pipeline is built), then finish.
 Publisher<C.Instant, Never>.now(clock: ContinuousClock())

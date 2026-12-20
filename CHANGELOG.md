@@ -8,14 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `Publisher.timer(every:clock:firstTick:)`: `firstTick: .immediately` fires the first tick at
+  subscription, carrying `clock.now`, then keeps the interval's cadence from that instant. The
+  default, `.afterInterval`, keeps today's behaviour.
 - `ReactiveConcurrencyParsing`, a new product running FP's `Parser`, `Printer` and `Codec` over
   streams: `Publisher.parse(with:maxBuffered:)` frames a stream of chunks (bytes, text)
   incrementally into values, `Publisher.print(with:)` prints values into chunks, both taking a
   parser / printer or a codec, with typed `StreamParseFailure` / `StreamPrintFailure`. Same operators
   on `DeferredStream`. The framing is a pure `Framer` value.
 - `Publisher.now(clock:)`: the clock's current instant, read when a subscription starts (not when
-  the pipeline is built), then finish. With `timer(every:clock:)` it makes "now, then every
-  interval". (#46)
+  the pipeline is built), then finish. (#46)
 - `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` (RxSwift's
   `flatMapFirst`: ignore values while an inner publisher runs) on `Publisher`. (#41)
 - The same `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` on
@@ -38,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without inner publishers. (#41)
 
 ### Changed
+- Hourglass dependency bumped to 1.1.0 (`FirstTick`, `AnyClock(_:origin:)`).
 - **BREAKING**: FP dependency bumped to 4.0.0. The stacks follow FP 4's naming standard: the
   `ReaderT` stacks' `rawValue` runs with `run(_:)` (was `runReader(_:)`), the `StatefulT` stacks'
   `rawValue` with `run(_:)` returning `(value:, state:)` (was `runStateful(_:)`) or in place with

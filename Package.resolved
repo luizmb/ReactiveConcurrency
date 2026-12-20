@@ -1,5 +1,5 @@
 {
-  "originHash" : "af9b0af9a3e3bd2fdd000692d4a2da988fab6e671d4e2c5b22cf1cce324c508e",
+  "originHash" : "085ca2d749343c769b55b8f01087da3de28fed7545db681d5d40064d20ea40bc",
   "pins" : [
     {
       "identity" : "fp",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/luizmb/Hourglass.git",
       "state" : {
-        "revision" : "c122a98281bdd61a1c231c111fe643e49a6eaa9c",
-        "version" : "1.0.1"
+        "revision" : "bb477bd9ae69ba88083cde99a3fe4a7f304961e2",
+        "version" : "1.1.0"
       }
     },
     {
