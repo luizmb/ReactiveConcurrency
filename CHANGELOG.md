@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- `ReactiveConcurrencyParsing`, a new product running FP's `Parser`, `Printer` and `Codec` over
+  streams: `Publisher.parse(with:maxBuffered:)` frames a stream of chunks (bytes, text)
+  incrementally into values, `Publisher.print(with:)` prints values into chunks, both taking a
+  parser / printer or a codec, with typed `StreamParseFailure` / `StreamPrintFailure`. Same operators
+  on `DeferredStream`. The framing is a pure `Framer` value.
 - `NotificationCenter.notifications(named:object:_:)`: a center's notifications as a cold
   `Publisher`, of what a transform reads off each one (`Notification` is not `Sendable`, so it never
   leaves the observer), and `notifications(named:object:)` for the bare fact. The observer is
@@ -18,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interval". (#46)
 - `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` (RxSwift's
   `flatMapFirst`: ignore values while an inner publisher runs) on `Publisher`. (#41)
+- The same `mergeMap(_:)`, `mergeMap(maxConcurrent:_:)`, `switchMap(_:)` and `exhaustMap(_:)` on
+  `DeferredStream`, next to its concat `flatMap`.
 - Stream-stack capabilities from FP 4's capability table (#43), generated for every stack:
   running (`ReaderT`: closure `init`, `run`, `callAsFunction`, `contramap`; `StatefulT`: closure
   `init`, `run`, `eval`, `exec`; `WriterT`: `init(_:log:)`, `run()`), `liftOuter` / `liftInner`,

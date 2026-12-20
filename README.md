@@ -77,6 +77,7 @@ Start here:
   - [Side effects & debugging](#side-effects--debugging)
   - [Reducing to a single value](#reducing-to-a-single-value)
 - [Async / await & AsyncSequence interop](#async--await--asyncsequence-interop)
+- [Parsing and printing streams](#parsing-and-printing-streams)
 - [The functional core](#the-functional-core)
 - [Diagnostics](#diagnostics)
 - [Performance](#performance)
@@ -104,6 +105,8 @@ Then depend on the products you need:
         .product(name: "ReactiveConcurrencyOperators", package: "ReactiveConcurrency"),
         // Optional — monad-transformer stacks over Publisher:
         .product(name: "ReactiveConcurrencyTransformers", package: "ReactiveConcurrency"),
+        // Optional — parse and print streams of bytes or text with FP's Parser / Printer / Codec:
+        .product(name: "ReactiveConcurrencyParsing", package: "ReactiveConcurrency"),
     ]
 )
 ```
@@ -492,6 +495,8 @@ queries.switchMap { query in search(query) }                          // search-
 taps.exhaustMap { _ in submit() }                                      // ignore taps while submitting
 ```
 
+`DeferredStream` has the same four, with the same semantics.
+
 #### `materialize` / `dematerialize` — failures as values
 
 ```swift
@@ -724,6 +729,37 @@ publisher.firstValueTask()                         // Publisher<A, Never>       
 For an environment-dependent effect, compose `Reader` with `Publisher`: lift a
 `Reader<Env, Publisher<A, E>>` with `.readerT` into the `ReaderTPublisher` stack, which provides
 `map` / `flatMap` and the symbolic operators (see [Monad transformers](#monad-transformers)).
+
+---
+
+## Parsing and printing streams
+
+`ReactiveConcurrencyParsing` runs FP's `Parser`, `Printer` and `Codec` over streams. Bytes and text
+arrive in chunks that don't respect value boundaries; `parse(with:)` frames them incrementally,
+emitting each value as soon as it has arrived in full and keeping the rest for the next chunk:
+
+```swift
+typealias P<A: Sendable> = StringParser<A, ParseError<Substring.Index>>
+let line = P<Substring>.prefix(while: { $0 != "\n" })
+    .map(String.init)
+    .seqLeft(P<Void>.literal("\n"))
+
+socket.text                 // Publisher<String, IOError>: "he", "llo\nwor", "ld\n"
+    .parse(with: line)      // Publisher<String, StreamParseFailure<IOError, ParseError<…>>>: "hello", "world"
+```
+
+- The parser must be **self-delimiting**: a terminator, or a length or count prefix, decides where a
+  value ends, never the end of the input, or a value could be cut at a chunk boundary.
+- A failure on a partial buffer waits for more input, because it may only be incomplete. It fails
+  the stream once the buffer outgrows `maxBuffered` (64 KiB elements by default) or the stream ends
+  with input left that doesn't parse. A parser that succeeds without consuming fails with
+  `.noProgress` instead of looping.
+- Failures stay typed: `StreamParseFailure.upstream(Failure)`, `.parse(E)`, `.noProgress`.
+
+`print(with:)` goes the other way, one chunk per value, failing with `StreamPrintFailure.print` on
+the first value the printer refuses. With a `Codec`, printing and then parsing gives the values back.
+`DeferredStream` has both operators too, ending with the failure as a last `.failure` element. The
+framing itself is a pure value, `Framer`, which you can drive and test without a stream.
 
 ---
 
