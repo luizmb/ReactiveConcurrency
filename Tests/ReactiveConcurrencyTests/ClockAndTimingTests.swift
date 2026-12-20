@@ -160,6 +160,37 @@ private func drainSentValues() async {
         #expect(result.count == 3)
     }
 
+    @Test func timerFirstTickImmediatelyFiresAtSubscriptionThenKeepsTheCadence() async {
+        let clock = TestClock()
+        let values = Collector<TestClock.Instant>()
+        let sub = Publisher<TestClock.Instant, Never>
+            .timer(every: .seconds(1), clock: clock, firstTick: .immediately)
+            .sink { values.append($0) }
+        await poll { values.values.count >= 1 }
+        await clock.waitForSleepers()
+        await clock.advance(by: .seconds(1))
+        await poll { values.values.count >= 2 }
+        await clock.waitForSleepers()
+        await clock.advance(by: .seconds(1))
+        await poll { values.values.count >= 3 }
+        #expect(values.values.map(\.offset) == [.zero, .seconds(1), .seconds(2)])
+        sub.cancel()
+    }
+
+    @Test func timerDefaultFirstTickWaitsOneInterval() async {
+        let clock = TestClock()
+        let values = Collector<TestClock.Instant>()
+        let sub = Publisher<TestClock.Instant, Never>
+            .timer(every: .seconds(1), clock: clock)
+            .sink { values.append($0) }
+        await clock.waitForSleepers()
+        #expect(values.values.isEmpty)
+        await clock.advance(by: .seconds(1))
+        await poll { values.values.count >= 1 }
+        #expect(values.values.map(\.offset) == [.seconds(1)])
+        sub.cancel()
+    }
+
     @Test func timerEmitsWithTestClock() async {
         let clock = TestClock()
         let values = Collector<TestClock.Instant>()

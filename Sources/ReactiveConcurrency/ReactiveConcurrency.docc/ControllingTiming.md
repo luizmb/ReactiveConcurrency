@@ -36,6 +36,24 @@ await clock.advance(by: .seconds(1))   // now the debounced value is emitted
 // ImmediateClock() collapses all delays to zero for the simplest cases.
 ```
 
+### Reading the clock: timer and now
+
+Time as a source works the same way: the clock is a parameter, and it's read when a subscription
+starts, never when the pipeline is built.
+
+```swift
+let clock = ContinuousClock()
+
+Publisher<ContinuousClock.Instant, Never>.timer(every: .seconds(5), clock: clock)
+// → tick after 5s, 10s, 15s, …
+
+Publisher<ContinuousClock.Instant, Never>.timer(every: .seconds(5), clock: clock, firstTick: .immediately)
+// → tick at once, then every 5s from that instant
+
+Publisher<ContinuousClock.Instant, Never>.now(clock: clock)
+// → the current instant, once, then finish
+```
+
 ### delay, debounce, throttle
 
 - **`delay`** shifts everything (values *and* completion) later by an interval.
@@ -84,6 +102,8 @@ events.collect(every: .seconds(1), orCount: 50, clock: clock)   // flush on time
 ## Topics
 
 ### Timing
+- ``Publisher/timer(every:clock:firstTick:)``
+- ``Publisher/now(clock:)``
 - ``Publisher/delay(for:clock:)``
 - ``Publisher/debounce(for:clock:)``
 - ``Publisher/throttle(for:clock:latest:)``
