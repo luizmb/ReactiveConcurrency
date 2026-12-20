@@ -37,7 +37,8 @@ not the absolutes):
 2. **Each stage adds another `AsyncStream` + `Task` hop.** `Publisher.sequence.values` is ~4× the
    raw baseline (the value channel is a second stream over the `Result` stream), and every operator
    adds roughly another ~0.6 µs/element (`map ×1` → `map ×10`).
-3. **`zip` / `merge` / `flatMap` are heavier** — they coordinate via `withTaskGroup`.
+3. **`zip` / `merge` / `mergeMap` are heavier** — they coordinate via `withTaskGroup`. `flatMap`
+   (the ordered bind) runs one inner publisher at a time, without a task group.
 
 ## Cross-library comparison
 

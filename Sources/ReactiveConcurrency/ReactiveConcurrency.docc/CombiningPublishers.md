@@ -112,7 +112,7 @@ like `debounce` upstream of `combineLatest`, see <doc:ControllingTiming>.
 - ``Publisher/combineLatest(_:)``
 - ``Publisher/zip(_:)``
 - ``Publisher/switchToLatest()``
-- ``Publisher/flatMap(_:)``
+- ``Publisher/flatMap(_:)-method``
 - ``Publisher/mergeMap(_:)``
 - ``Publisher/mergeMap(maxConcurrent:_:)``
 - ``Publisher/switchMap(_:)``

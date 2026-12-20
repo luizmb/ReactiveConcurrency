@@ -73,6 +73,15 @@ let none = DeferredStream<Int>.empty()                    // identity: alt(empty
 let zipped = DeferredStream.zip(xs, ys)                   // DeferredStream<(X, Y)> — positional
 ```
 
+`flatMap` runs one inner stream at a time, in source order. For the other flattenings,
+`DeferredStream` has the same named operators as ``Publisher`` (see <doc:CombiningPublishers>):
+
+```swift
+ids.mergeMap(maxConcurrent: 4) { id in details(id) }   // up to 4 inner streams at once, arrival order
+queries.switchMap { q in results(q) }                   // a new query cancels the running one
+taps.exhaustMap { _ in submit() }                       // ignore taps while a submit runs
+```
+
 ### `sequence` / `traverse`
 
 Turn a container of effects into an effect of a container. `DeferredTask` runs them **sequentially**
@@ -97,4 +106,8 @@ let collected: DeferredTask<[Int]> = sequenceDeferredTask([DeferredTask { 1 }, D
 ### Symbols
 - ``DeferredTask``
 - ``DeferredStream``
+- ``DeferredStream/mergeMap(_:)``
+- ``DeferredStream/mergeMap(maxConcurrent:_:)``
+- ``DeferredStream/switchMap(_:)``
+- ``DeferredStream/exhaustMap(_:)``
 - ``race(_:_:)``

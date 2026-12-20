@@ -43,9 +43,10 @@ for await value in pipeline.values {
 }
 ```
 
-The package ships three products: **ReactiveConcurrency** (the named-function core),
-**ReactiveConcurrencyOperators** (operator syntax), and **ReactiveConcurrencyTransformers**
-(monad-transformer surface).
+The package ships four products: **ReactiveConcurrency** (the named-function core),
+**ReactiveConcurrencyOperators** (operator syntax), **ReactiveConcurrencyTransformers**
+(monad-transformer surface), and **ReactiveConcurrencyParsing** (FP's parsers and printers over
+streams of bytes or text).
 
 ## Topics
 

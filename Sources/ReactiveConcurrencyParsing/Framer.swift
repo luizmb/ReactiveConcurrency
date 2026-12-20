@@ -6,7 +6,7 @@ import DataStructure
 /// soon as they're complete, and what's left waits for the next chunk.
 ///
 /// A pure value: `feed(_:)` and `finish()` are `mutating` transitions, so the framing rules are
-/// testable without a stream. ``Publisher/parse(with:maxBuffered:)`` drives one per subscription.
+/// testable without a stream. ``ReactiveConcurrency/Publisher/parse(with:maxBuffered:)-(Parser<Input,E,A>,_)`` drives one per subscription.
 ///
 /// A failure on a partial buffer can mean "not enough input yet" or "this will never parse", and
 /// nothing in a parser's failure tells the two apart. So a failure waits for more input, and only

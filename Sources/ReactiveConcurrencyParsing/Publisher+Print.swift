@@ -7,7 +7,7 @@ public extension Publisher {
     /// Prints each value into a chunk of output (bytes, text), one chunk per value, in order.
     ///
     /// The first value the printer refuses fails the stream. Pairs with
-    /// ``parse(with:maxBuffered:)``: printing with a codec, then parsing the concatenated chunks with
+    /// ``parse(with:maxBuffered:)-(Parser<Input,E,A>,_)``: printing with a codec, then parsing the concatenated chunks with
     /// the same codec, gives the values back (the codec's round-trip law).
     /// - Parameter printer: Prints one value.
     /// - Returns: A publisher of the printed chunks.
