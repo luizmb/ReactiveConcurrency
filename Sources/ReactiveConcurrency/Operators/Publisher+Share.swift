@@ -9,7 +9,7 @@ public extension Publisher {
     func share() -> Publisher<Output, Failure> {
         let shared = SharedState(upstream: self)
         return Publisher<Output, Failure>(DeferredStream {
-            let (id, stream) = shared.subscribe()
+            let (core, id, stream) = shared.subscribe()
             return AsyncStream<Result<Output, Failure>> { raw in
                 let t = Task {
                     for await result in stream {
@@ -17,7 +17,7 @@ public extension Publisher {
                     }
                     raw.finish()
                 }
-                raw.onTermination = { _ in t.cancel(); shared.unsubscribe(id) }
+                raw.onTermination = { _ in t.cancel(); shared.unsubscribe(id, from: core) }
             }
         })
     }
@@ -25,36 +25,39 @@ public extension Publisher {
 
 private final class SharedState<Output: Sendable, Failure: Error>: Sendable {
     private let _upstream: Publisher<Output, Failure>
-    private let _core: SubjectCore<Output, Failure>
 
     private struct _State {
         var refCount: Int = 0
         var upstreamTask: Task<Void, Never>?
+        // One core per run of the upstream: a run's pump completes its core when the run ends
+        // (cancelled by the last unsubscribe included), so a restart needs a fresh one, or the
+        // restarted upstream's values go into a completed core and are dropped.
+        var core = SubjectCore<Output, Failure>()
     }
 
     private let _state = Locked(_State())
 
     init(upstream: Publisher<Output, Failure>) {
         _upstream = upstream
-        _core = SubjectCore()
     }
 
-    func subscribe() -> (Int, AsyncStream<Result<Output, Failure>>) {
+    func subscribe() -> (SubjectCore<Output, Failure>, Int, AsyncStream<Result<Output, Failure>>) {
         // Only bookkeeping under the lock: bump the refcount and register the subscriber
         // (SubjectCore.subscribe is pure dict insertion). The subscriber is registered before
         // the upstream pump is spawned, so no value can race ahead of it.
-        let (isFirst, subscription): (Bool, (Int, AsyncStream<Result<Output, Failure>>)) =
+        let (isFirst, core, subscription): (Bool, SubjectCore<Output, Failure>, (id: Int, stream: AsyncStream<Result<Output, Failure>>)) =
             _state.withLock { state in
                 state.refCount += 1
-                return (state.refCount == 1, _core.subscribe())
+                let isFirst = state.refCount == 1
+                if isFirst { state.core = SubjectCore() }
+                return (isFirst, state.core, state.core.subscribe())
             }
-        guard isFirst else { return subscription }
+        guard isFirst else { return (core, subscription.id, subscription.stream) }
 
         // Materialise the (arbitrary, possibly slow) upstream factory and spawn the pump
         // OUTSIDE the lock, so a blocking factory can't stall concurrent subscribe/unsubscribe.
         // Still synchronous within subscribe(), so values are not lost before this returns.
         let upstream = _upstream._stream.factory()
-        let core = _core
         let task = Task {
             for await result in upstream {
                 switch result {
@@ -72,15 +75,15 @@ private final class SharedState<Output: Sendable, Failure: Error>: Sendable {
             return false
         }
         if cancelNow { task.cancel() }
-        return subscription
+        return (core, subscription.id, subscription.stream)
     }
 
-    func unsubscribe(_ id: Int) {
+    func unsubscribe(_ id: Int, from core: SubjectCore<Output, Failure>) {
         // Capture the task to cancel under the lock; run cancel() after release. Task.cancel()
         // synchronously runs AsyncStream termination handlers on the calling thread, and those
         // handlers take locks — keeping it out of the critical section removes the stall/deadlock risk.
         let toCancel: Task<Void, Never>? = _state.withLock { state in
-            _core.unsubscribe(id)
+            core.unsubscribe(id)
             state.refCount -= 1
             guard state.refCount == 0 else { return nil }
             let task = state.upstreamTask
