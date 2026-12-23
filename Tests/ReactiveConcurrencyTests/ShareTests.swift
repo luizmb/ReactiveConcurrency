@@ -118,6 +118,34 @@ private func poll(timeoutMs: Int = 2_000, until condition: @Sendable () -> Bool)
         _ = subject
     }
 
+    // A live source (a socket, a capture) keeps producing: after the last subscriber leaves and a
+    // new one arrives, the restarted upstream's values must reach the new subscriber.
+    @Test func shareDeliversValuesAfterRestartingTheUpstream() async {
+        let upstream = Publisher<Int, Never> { continuation in
+            var n = 0
+            while !Task.isCancelled {
+                n += 1
+                continuation.yield(n)
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
+        let shared = upstream.share()
+
+        let first = Collector<Int>()
+        let c1 = shared.sink { first.append($0) }
+        await poll { first.values.count >= 3 }
+        c1.cancel()
+        await settle()
+
+        let second = Collector<Int>()
+        let c2 = shared.sink { second.append($0) }
+        await poll { second.values.count >= 3 }
+        c2.cancel()
+
+        #expect(first.values.count >= 3)
+        #expect(second.values.count >= 3)
+    }
+
     // Stress the refcount + upstream-teardown paths under contention (A3 lock hygiene): many
     // subscribers concurrently subscribe and immediately cancel while one long-lived subscriber
     // keeps the share connected. Run under --sanitize=thread to catch races in the
