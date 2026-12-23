@@ -2,7 +2,7 @@
 import PackageDescription
 
 var dependencies: [Package.Dependency] = [
-    .package(url: "https://github.com/luizmb/FP.git", from: "4.0.0"),
+    .package(url: "https://github.com/luizmb/FP.git", from: "4.1.0"),
     .package(url: "https://github.com/luizmb/Hourglass.git", from: "1.1.0"),
 ]
 
